@@ -19,7 +19,7 @@ struct RootView: View {
                 switch cover {
                 case .control: ControlCenter().presentationBackground(.ultraThinMaterial)
                 case .pair: PairView().presentationBackground(.black)
-                case .explore, .remote: PlayView(remote: cover == .remote).presentationBackground(.black)
+                case .explore: PlayView().presentationBackground(.black)
                 }
             }
             .modifier(ToastLayer())

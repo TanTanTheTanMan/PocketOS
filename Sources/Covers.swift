@@ -8,7 +8,7 @@ struct CloseButton: View {
     }
 }
 
-// MARK: Explore and Remote
+// MARK: Pocket on screen
 
 /// The demo screen state, kept apart from the view so it can be tested.
 struct PlayState: Equatable {
@@ -36,54 +36,53 @@ struct PlayState: Equatable {
     mutating func lock() { screen = "lock"; pins = 0 }
 }
 
+/// One view: it controls Pocket when authorized, and is practice when not.
 struct PlayView: View {
     @EnvironmentObject var model: AppModel
-    @State private var play: PlayState
+    @State private var play = PlayState()
     @State private var typing = false
 
-    init(remote: Bool) { _play = State(initialValue: PlayState(remote: remote)) }
-
-    /// Remote is a demo until the firmware has an authorized channel.
-    private var remoteBlock: String { model.demo ? (model.state.linked ? "" : "Pocket is not connected") : "Remote needs a Pocket update" }
     private var hint: String {
-        if play.remote { return !remoteBlock.isEmpty ? remoteBlock : play.screen == "lock" ? "Locked. Unlock it on Pocket." : "Tap to open on Pocket." }
-        return play.screen == "lock" ? "Demo. Any 6 digits unlock it, so don't use your real PIN." : "Tap the screen. Drag to spin. Hold the Home key to lock."
+        if play.remote { return play.screen == "lock" ? "Locked. Unlock it on Pocket." : "Tap to use Pocket. Drag to spin." }
+        if play.screen == "lock" { return "Any 6 digits work here. Don't use your real PIN." }
+        return model.state.conn == .unauth ? "Practice for now. Control arrives with a Pocket update." : "Pocket isn't connected. Look around."
     }
 
     var body: some View {
-        let usable = !play.remote || remoteBlock.isEmpty
         VStack(spacing: 8) {
             ZStack {
-                HStack(spacing: 0) { segment("Explore", false); segment("Remote", true) }.padding(3).background(Color(white: 0.16), in: Capsule())
+                if !play.remote { Text("Practice").font(.headline) }
                 HStack { Spacer(); CloseButton() }
             }
-            PocketModel(screen: play.screen, pins: play.pins, dimPrivate: play.remote, dimmed: !usable, handsOn: true, onTap: tapped) {
-                if usable { play.lock() }
-            }
-            .padding(.horizontal, -16)
+            PocketModel(screen: play.screen, pins: play.pins, dimPrivate: play.remote, handsOn: true, onTap: tapped) { play.lock() }
+                .padding(.horizontal, -16)
             Text(hint).font(.footnote).foregroundStyle(Color.quiet).multilineTextAlignment(.center).frame(minHeight: 36)
-            if play.remote {
-                HStack(spacing: 10) {
-                    key("house", "Home") { report(play.home()) }
-                    key("chevron.up", "Up") { model.finish("Scrolled up") }
-                    key("keyboard", "Type") { typing = true }
-                    key("chevron.down", "Down") { model.finish("Scrolled down") }
-                    key("lock", "Lock") { play.lock() }
-                }
-                .disabled(!usable).opacity(usable ? 1 : 0.4).padding(.bottom, 8)
+            HStack(spacing: 10) {
+                key("house", "Home") { report(play.home()) }
+                key("chevron.up", "Up") { scroll("Scrolled up") }
+                key("keyboard", "Type") { if play.screen == "lock" { scroll("") } else { typing = true } }
+                key("chevron.down", "Down") { scroll("Scrolled down") }
+                key("lock", "Lock") { play.lock() }
             }
+            .padding(.bottom, 8)
         }
         .padding(.horizontal, 16)
         .background { EllipticalGradient(colors: [Color(white: 0.23), Color(white: 0.09), .black], center: .init(x: 0.5, y: 0.44), endRadiusFraction: 0.6).ignoresSafeArea() }
-        .onAppear { if model.state.locked { play.lock() } }
+        .onAppear { start() }
+        .onChange(of: model.state.linked) { start() }
         .sheet(isPresented: $typing) {
             DraftSheet(draft: Draft(id: "type", title: "Type on Pocket", placeholder: "Text for the open field", button: "Send", done: "Typed"))
         }
-        .animation(.snappy, value: play.remote)
     }
 
+    private func start() {
+        play = PlayState(remote: model.state.linked)
+        if model.state.locked { play.lock() }
+    }
+    private func scroll(_ done: String) {
+        if play.screen == "lock" { report(play.remote ? "Unlock it on Pocket" : "Unlock it first") } else { model.finish(done) }
+    }
     private func tapped(_ tap: PocketTap) {
-        guard !play.remote || remoteBlock.isEmpty else { return report(remoteBlock) }
         switch tap {
         case .screen(let p):
             if let spot = PlayMap.shared.screens[play.screen]?.first(where: { $0.contains(p) }) { report(play.tap(spot.to)) }
@@ -93,13 +92,6 @@ struct PlayView: View {
     }
     private func report(_ refusal: String?) { if let refusal { model.toast = Toast(text: refusal, tone: "warn") } }
 
-    private func segment(_ title: String, _ remote: Bool) -> some View {
-        Button(title) { play = PlayState(remote: remote); if model.state.locked { play.lock() } }
-            .font(.footnote.weight(.semibold)).padding(.horizontal, 18).frame(height: 34)
-            .foregroundStyle(play.remote == remote ? .black : Color(white: 0.74))
-            .background(play.remote == remote ? Color.white : .clear, in: Capsule())
-            .accessibilityAddTraits(play.remote == remote ? .isSelected : [])
-    }
     private func key(_ icon: String, _ label: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { Image(systemName: icon).font(.title3).frame(width: 60, height: 60).background(Color(white: 0.16), in: Circle()) }
             .foregroundStyle(.white).accessibilityLabel(label)
@@ -129,9 +121,9 @@ struct ControlCenter: View {
                 .disabled(!off.isEmpty)
             }
             .opacity(off.isEmpty ? 1 : 0.4)
-            key("candybarphone", "Remote") {
+            key("candybarphone", "Screen") {
                 dismiss()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { model.cover = .remote }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { model.cover = .explore }
             }
             .padding(.top, 24)
             Spacer()

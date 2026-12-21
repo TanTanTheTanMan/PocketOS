@@ -37,7 +37,6 @@ jobs:
           shot actions -startTab actions
           shot settings -startTab settings
           shot explore -startCover explore
-          shot remote -startCover remote
           shot control -startCover control
       - uses: actions/upload-artifact@v4
         with:

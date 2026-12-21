@@ -244,7 +244,7 @@ final class PocketSceneView: SCNView, UIGestureRecognizerDelegate {
     // Momentum, then a spring back to a resting pose. Same constants as simulator/app.js.
     private var restPitch: Double { handsOn ? 0 : 7 }
     private func restYaw(near y: Double) -> Double {
-        handsOn ? 180 * (y / 180).rounded() : -24 + 360 * ((y + 24) / 360).rounded()
+        handsOn ? 360 * (y / 360).rounded() : -24 + 360 * ((y + 24) / 360).rounded()
     }
     @objc private func tick() {
         let target = restYaw(near: yaw), coasting = abs(vYaw) > 2.2

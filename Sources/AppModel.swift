@@ -3,7 +3,7 @@ import SwiftUI
 struct Toast: Equatable { let text: String; let tone: String }
 
 enum Cover: String, Identifiable {
-    case control, pair, explore, remote
+    case control, pair, explore
     var id: String { rawValue }
 }
 
