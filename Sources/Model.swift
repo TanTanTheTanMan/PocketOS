@@ -3,6 +3,7 @@ import Foundation
 struct Catalog: Decodable {
     let status: [String: String]
     let integrations: [Page]
+    let apps: [Page]
     let actions: [ActionItem]
     let settings: [Page]
     let hardware: Page
@@ -13,7 +14,12 @@ struct Page: Decodable, Identifiable {
     let icon: String?
     let status: String?
     let permission: String?
+    let summary: String?
+    let sample: Sample?
     let sections: [SectionDef]
+}
+struct Sample: Decodable {
+    let title: String, subtitle: String, body: String
 }
 struct SectionDef: Decodable {
     let header: String
@@ -30,6 +36,7 @@ struct Row: Decodable {
     let needs: String?
     let confirm: String?
     let destructive: Bool?
+    let to: String?
     let `default`: Bool?
 }
 struct ActionItem: Decodable, Identifiable {
@@ -69,6 +76,7 @@ struct DeviceState: Decodable {
     var outcome = "ok"
     var stale = false
     var lastSync = "Never"
+    var rssi: Int?
     /// False on real hardware until firmware can report battery, storage, version and lock state.
     var telemetry: Bool? = true
 
@@ -84,7 +92,16 @@ struct DeviceState: Decodable {
         case .disconnected: return "Not connected"
         case .reconnecting: return "Reconnecting"
         case .unpaired: return "No device paired"
-        case .unauth: return "Paired, not authorized"
+        // Real firmware cannot authorize a phone yet, so show the plain link state there.
+        case .unauth: return telemetry == false ? "Connected" : "Paired, not authorized"
+        }
+    }
+    var connectionTone: String {
+        switch conn {
+        case .connected: return stale ? "warn" : "ok"
+        case .connecting, .reconnecting: return "warn"
+        case .unauth: return telemetry == false ? "ok" : "bad"
+        case .disconnected, .unpaired: return ""
         }
     }
 
@@ -99,7 +116,7 @@ struct DeviceState: Decodable {
         if needs == "none" { return "" }
         if needs != "link" { return allowed(needs) ? "" : "iOS permission needed" }
         if isUnsupported(item) { return "This firmware does not support it" }
-        if !linked { return conn == .unauth ? "Pocket is not authorized" : "Pocket is not connected" }
+        if !linked { return conn != .unauth ? "Pocket is not connected" : telemetry == false ? "Needs a Pocket update" : "Pocket is not authorized" }
         if locked { return "Unlock Pocket first" }
         return ""
     }

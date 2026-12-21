@@ -21,7 +21,8 @@
   "unsupported": false,
   "outcome": "ok",
   "stale": false,
-  "lastSync": "Just now"
+  "lastSync": "Just now",
+  "rssi": -52
  },
  "scenarios": [
   {

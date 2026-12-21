@@ -14,7 +14,7 @@
    "icon": "bell.badge",
    "status": "awaiting",
    "permission": "ancs",
-   "summary": "Mirrors iPhone alerts to Pocket (read-only)",
+   "summary": "See iPhone alerts on Pocket.",
    "sections": [
     {
      "header": "Mirroring",
@@ -39,7 +39,26 @@
        "default": false
       }
      ],
-     "footer": "ANCS delivers alerts straight from iOS to Pocket. Contents are hidden while Pocket is locked and are never logged."
+     "footer": "Alerts stay hidden while Pocket is locked."
+    },
+    {
+     "header": "Work",
+     "rows": [
+      {
+       "t": "link",
+       "label": "Teams",
+       "to": "app:teams",
+       "key": "app.teams",
+       "default": true
+      },
+      {
+       "t": "link",
+       "label": "Outlook",
+       "to": "app:outlook",
+       "key": "app.outlook",
+       "default": true
+      }
+     ]
     },
     {
      "header": "Priority apps",
@@ -68,8 +87,7 @@
        "label": "Calendar",
        "default": true
       }
-     ],
-     "footer": "Filtering on Pocket requires new firmware."
+     ]
     },
     {
      "header": "Privacy",
@@ -94,7 +112,7 @@
    "icon": "calendar",
    "status": "firmware",
    "permission": "calendar",
-   "summary": "Next events, compact summaries",
+   "summary": "Your next events, at a glance.",
    "sections": [
     {
      "header": "Calendar",
@@ -122,7 +140,7 @@
        "bind": "lastSync"
       }
      ],
-     "footer": "Only title, time and place are sent, at most 20 events. Nothing is kept by PocketLink."
+     "footer": "Only titles, times and places are sent."
     }
    ]
   },
@@ -132,7 +150,7 @@
    "icon": "checklist",
    "status": "firmware",
    "permission": "reminders",
-   "summary": "Open reminders due soon",
+   "summary": "What's due, always with you.",
    "sections": [
     {
      "header": "Reminders",
@@ -159,8 +177,7 @@
        "label": "Last sync",
        "bind": "lastSync"
       }
-     ],
-     "footer": "At most 30 open items."
+     ]
     }
    ]
   },
@@ -170,7 +187,7 @@
    "icon": "person.crop.circle",
    "status": "firmware",
    "permission": "contacts",
-   "summary": "Names and numbers you choose",
+   "summary": "The people you choose.",
    "sections": [
     {
      "header": "Contacts",
@@ -194,7 +211,7 @@
        "bind": "contactsCount"
       }
      ],
-     "footer": "Only contacts you pick are sent."
+     "footer": "Only the people you pick are sent."
     }
    ]
   },
@@ -203,7 +220,7 @@
    "title": "Documents",
    "icon": "doc",
    "status": "firmware",
-   "summary": "Send text files to the reader",
+   "summary": "Read text files on paper-like glass.",
    "sections": [
     {
      "header": "Transfer",
@@ -225,7 +242,7 @@
        "bind": "docLimit"
       }
      ],
-     "footer": "You pick each file. Plain text and Markdown only. The vault is never reachable from this transfer."
+     "footer": "Text and Markdown, up to 1 MB. Your vault is never part of a transfer."
     }
    ]
   },
@@ -234,7 +251,7 @@
    "title": "Notes and links",
    "icon": "note.text",
    "status": "firmware",
-   "summary": "Push a note or URL to Pocket",
+   "summary": "Send a thought or a page.",
    "sections": [
     {
      "header": "Send",
@@ -252,7 +269,7 @@
        "needs": "link"
       }
      ],
-     "footer": "Text is limited to 1,000 characters. Pocket shows plain ASCII."
+     "footer": "Up to 1,000 characters."
     }
    ]
   },
@@ -262,7 +279,7 @@
    "icon": "cloud.sun",
    "status": "firmware",
    "permission": "location",
-   "summary": "Forecast line on the Pocket home screen",
+   "summary": "Today's forecast on your home screen.",
    "sections": [
     {
      "header": "Weather",
@@ -288,8 +305,7 @@
        "label": "Last sync",
        "bind": "lastSync"
       }
-     ],
-     "footer": "Needs a weather source. None is chosen yet."
+     ]
     }
    ]
   },
@@ -298,7 +314,7 @@
    "title": "Time",
    "icon": "clock",
    "status": "tested",
-   "summary": "Clock set from iPhone over Bluetooth",
+   "summary": "Always right, set by your iPhone.",
    "sections": [
     {
      "header": "Time",
@@ -314,7 +330,7 @@
        "bind": "lastSync"
       }
      ],
-     "footer": "Pocket reads the standard Current Time Service from iOS when it unlocks. No app action is needed."
+     "footer": "Updates when you unlock Pocket."
     }
    ]
   }
@@ -429,7 +445,7 @@
        "destructive": true
       }
      ],
-     "footer": "Bluetooth bonding only identifies a device. Commands also need PocketLink authorization, which needs new firmware."
+     "footer": "Pairing alone never lets a device control anything."
     }
    ]
   },
@@ -457,7 +473,7 @@
        ]
       }
      ],
-     "footer": "Locked redaction is enforced by the firmware and cannot be turned off."
+     "footer": "Pocket always hides alerts while locked. This can't be turned off."
     }
    ]
   },
@@ -501,8 +517,7 @@
         "3 x 4"
        ]
       }
-     ],
-     "footer": "Layout sync requires new firmware."
+     ]
     }
    ]
   },
@@ -531,7 +546,7 @@
        "default": true
       }
      ],
-     "footer": "Clearing on lock is a security behavior."
+     "footer": "Clearing on lock keeps your last screen private."
     }
    ]
   },
@@ -607,7 +622,7 @@
        "needs": "link"
       }
      ],
-     "footer": "PocketLink never flashes firmware. Updates are installed from your PC over USB."
+     "footer": "Updates install from your computer over USB."
     }
    ]
   },
@@ -631,7 +646,7 @@
        "bind": "connection"
       }
      ],
-     "footer": "Do not swipe PocketLink closed; iOS stops reconnecting a force-quit app."
+     "footer": "Keep PocketLink open in the background. Swiping it away stops reconnecting."
     },
     {
      "header": "Wi-Fi",
@@ -642,7 +657,7 @@
        "bind": "wifi"
       }
      ],
-     "footer": "Wi-Fi passwords are entered on Pocket and never leave it."
+     "footer": "Wi-Fi passwords stay on Pocket."
     }
    ]
   },
@@ -749,7 +764,7 @@
        "needs": "none"
       }
      ],
-     "footer": "Logs hold state changes only, never message contents."
+     "footer": "Logs never include message contents."
     }
    ]
   },
@@ -799,8 +814,7 @@
        "label": "Data",
        "bind": "dataKind"
       }
-     ],
-     "footer": "Companion app for PocketOS."
+     ]
     }
    ]
   }
@@ -880,5 +894,143 @@
     ]
    }
   ]
- }
+ },
+ "apps": [
+  {
+   "id": "teams",
+   "title": "Teams",
+   "icon": "person.2",
+   "summary": "Chats, mentions and calls.",
+   "status": "firmware",
+   "permission": "ancs",
+   "sample": {
+    "title": "Sam Rivera",
+    "subtitle": "",
+    "body": "Can you look at the deck before 3?"
+   },
+   "sections": [
+    {
+     "header": "Alerts",
+     "rows": [
+      {
+       "t": "toggle",
+       "key": "app.teams",
+       "label": "Show on Pocket",
+       "default": true,
+       "needs": "ancs"
+      },
+      {
+       "t": "choice",
+       "key": "teams.preview",
+       "label": "Preview",
+       "options": [
+        "Full",
+        "Sender only",
+        "App name only"
+       ]
+      },
+      {
+       "t": "toggle",
+       "key": "teams.calls",
+       "label": "Incoming calls",
+       "default": true
+      }
+     ]
+    },
+    {
+     "header": "Work hours",
+     "rows": [
+      {
+       "t": "toggle",
+       "key": "teams.hours",
+       "label": "Work hours only",
+       "default": false
+      },
+      {
+       "t": "choice",
+       "key": "teams.range",
+       "label": "Hours",
+       "options": [
+        "8 AM to 5 PM",
+        "9 AM to 5 PM",
+        "9 AM to 6 PM"
+       ]
+      },
+      {
+       "t": "toggle",
+       "key": "teams.weekend",
+       "label": "Quiet on weekends",
+       "default": true
+      }
+     ],
+     "footer": "Always hidden while Pocket is locked."
+    }
+   ]
+  },
+  {
+   "id": "outlook",
+   "title": "Outlook",
+   "icon": "envelope",
+   "summary": "New mail and meeting reminders.",
+   "status": "firmware",
+   "permission": "ancs",
+   "sample": {
+    "title": "Jordan Lee",
+    "subtitle": "Q1 budget",
+    "body": "Updated numbers attached."
+   },
+   "sections": [
+    {
+     "header": "Alerts",
+     "rows": [
+      {
+       "t": "toggle",
+       "key": "app.outlook",
+       "label": "Show on Pocket",
+       "default": true,
+       "needs": "ancs"
+      },
+      {
+       "t": "choice",
+       "key": "outlook.preview",
+       "label": "Preview",
+       "options": [
+        "Full",
+        "Sender only",
+        "App name only"
+       ]
+      }
+     ]
+    },
+    {
+     "header": "Work hours",
+     "rows": [
+      {
+       "t": "toggle",
+       "key": "outlook.hours",
+       "label": "Work hours only",
+       "default": false
+      },
+      {
+       "t": "choice",
+       "key": "outlook.range",
+       "label": "Hours",
+       "options": [
+        "8 AM to 5 PM",
+        "9 AM to 5 PM",
+        "9 AM to 6 PM"
+       ]
+      },
+      {
+       "t": "toggle",
+       "key": "outlook.weekend",
+       "label": "Quiet on weekends",
+       "default": true
+      }
+     ],
+     "footer": "Always hidden while Pocket is locked."
+    }
+   ]
+  }
+ ]
 }

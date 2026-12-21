@@ -3,13 +3,14 @@ import Foundation
 
 /// Holds a standing connection to PocketOS and asks iOS for ANCS access. It reads and writes no data.
 /// A Bluetooth bond identifies the device; it never authorizes commands.
-final class Link: NSObject, CBCentralManagerDelegate {
+final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     static let name = "PocketOS-T5S3"
     static let service = CBUUID(string: "504B4554-4F53-424C-4531-000000000001")
     private static let key = "peripheral"
 
     private(set) var conn = Conn.unpaired { didSet { onChange?() } }
     private(set) var ancsAllowed = false { didSet { onChange?() } }
+    private(set) var rssi: Int? { didSet { if rssi != oldValue { onChange?() } } }
     var onChange: (() -> Void)?
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -34,6 +35,12 @@ final class Link: NSObject, CBCentralManagerDelegate {
         conn = .unpaired
     }
 
+    func readSignal() { if let p = peripheral, p.state == .connected { p.readRSSI() } }
+    func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
+        // 127 means the reading is unavailable.
+        if error == nil, RSSI.intValue != 127 { rssi = RSSI.intValue }
+    }
+
     /// Scans only when the user asks to pair.
     func pair() {
         guard central.state == .poweredOn else { return }
@@ -52,6 +59,7 @@ final class Link: NSObject, CBCentralManagerDelegate {
     private func connect(_ p: CBPeripheral) {
         central.stopScan()
         peripheral = p
+        p.delegate = self
         ancsAllowed = p.ancsAuthorized
         conn = p.state == .connected ? .unauth : (savedID == nil ? .connecting : .disconnected)
         central.connect(p, options: [CBConnectPeripheralOptionRequiresANCS: true])
@@ -83,6 +91,7 @@ final class Link: NSObject, CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         guard p == peripheral else { return }
+        rssi = nil
         connect(p)
         conn = .reconnecting
     }
