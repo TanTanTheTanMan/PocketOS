@@ -1,0 +1,189 @@
+{
+ "base": {
+  "name": "Pocket",
+  "conn": "connected",
+  "locked": false,
+  "charging": false,
+  "battery": 78,
+  "sd": true,
+  "sdFree": 12.4,
+  "sdTotal": 32,
+  "firmware": "0.9 dev",
+  "update": false,
+  "syncing": false,
+  "perms": {
+   "ancs": true,
+   "calendar": true,
+   "reminders": true,
+   "contacts": true,
+   "location": true
+  },
+  "unsupported": false,
+  "outcome": "ok",
+  "stale": false,
+  "lastSync": "Just now"
+ },
+ "scenarios": [
+  {
+   "id": "connected",
+   "title": "Connected",
+   "group": "link",
+   "patch": {
+    "conn": "connected"
+   }
+  },
+  {
+   "id": "connecting",
+   "title": "Connecting",
+   "group": "link",
+   "patch": {
+    "conn": "connecting"
+   }
+  },
+  {
+   "id": "disconnected",
+   "title": "Disconnected",
+   "group": "link",
+   "patch": {
+    "conn": "disconnected",
+    "lastSync": "2 hours ago"
+   }
+  },
+  {
+   "id": "reconnecting",
+   "title": "Reconnecting",
+   "group": "link",
+   "patch": {
+    "conn": "reconnecting",
+    "lastSync": "3 min ago"
+   }
+  },
+  {
+   "id": "unpaired",
+   "title": "Unpaired",
+   "group": "link",
+   "patch": {
+    "conn": "unpaired"
+   }
+  },
+  {
+   "id": "unauth",
+   "title": "Paired, not authorized",
+   "group": "link",
+   "patch": {
+    "conn": "unauth"
+   }
+  },
+  {
+   "id": "locked",
+   "title": "Pocket locked",
+   "group": "lock",
+   "patch": {
+    "locked": true
+   }
+  },
+  {
+   "id": "unlocked",
+   "title": "Pocket unlocked",
+   "group": "lock",
+   "patch": {
+    "locked": false
+   }
+  },
+  {
+   "id": "charging",
+   "title": "Charging",
+   "group": "power",
+   "patch": {
+    "charging": true
+   }
+  },
+  {
+   "id": "lowBattery",
+   "title": "Low battery",
+   "group": "power",
+   "patch": {
+    "battery": 9
+   }
+  },
+  {
+   "id": "noSD",
+   "title": "Missing SD card",
+   "group": "sd",
+   "patch": {
+    "sd": false
+   }
+  },
+  {
+   "id": "fullSD",
+   "title": "Storage nearly full",
+   "group": "sd",
+   "patch": {
+    "sdFree": 0.3
+   }
+  },
+  {
+   "id": "update",
+   "title": "Update available",
+   "group": "x1",
+   "patch": {
+    "update": true
+   }
+  },
+  {
+   "id": "syncing",
+   "title": "Sync in progress",
+   "group": "x2",
+   "patch": {
+    "syncing": true
+   }
+  },
+  {
+   "id": "noPerms",
+   "title": "Missing iOS permissions",
+   "group": "x3",
+   "patch": {
+    "perms": {
+     "ancs": false,
+     "calendar": false,
+     "reminders": false,
+     "contacts": false,
+     "location": false
+    }
+   }
+  },
+  {
+   "id": "unsupported",
+   "title": "Unsupported firmware",
+   "group": "x4",
+   "patch": {
+    "unsupported": true
+   }
+  },
+  {
+   "id": "failed",
+   "title": "Action fails",
+   "group": "outcome",
+   "patch": {
+    "outcome": "failed"
+   }
+  },
+  {
+   "id": "expired",
+   "title": "Action expires",
+   "group": "outcome",
+   "patch": {
+    "outcome": "expired"
+   }
+  },
+  {
+   "id": "stale",
+   "title": "Stale device data",
+   "group": "x5",
+   "patch": {
+    "stale": true,
+    "lastSync": "Yesterday"
+   }
+  }
+ ]
+}

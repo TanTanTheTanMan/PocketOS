@@ -6,7 +6,10 @@ targets:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
-    sources: [Sources]
+    sources:
+      - Sources
+      - path: Shared
+        buildPhase: resources
     info:
       path: Info.plist
       properties:
@@ -16,3 +19,19 @@ targets:
     settings:
       TARGETED_DEVICE_FAMILY: "1"
       SWIFT_VERSION: "5.0"
+  PocketLinkTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [Tests]
+    dependencies:
+      - target: PocketLink
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+schemes:
+  PocketLink:
+    build:
+      targets:
+        PocketLink: all
+    test:
+      targets: [PocketLinkTests]

@@ -8,6 +8,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen && xcodegen generate
+      - name: Unit tests
+        run: |
+          id=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F-]{36}')
+          xcodebuild test -project PocketLink.xcodeproj -scheme PocketLink -destination "id=$id" CODE_SIGNING_ALLOWED=NO
       - run: >-
           xcodebuild -project PocketLink.xcodeproj -target PocketLink -configuration Release
           -sdk iphoneos CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/out" build

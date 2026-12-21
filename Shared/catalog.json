@@ -1,0 +1,884 @@
+{
+ "status": {
+  "tested": "Implemented and tested",
+  "awaiting": "Implemented, awaiting physical testing",
+  "simulated": "Simulated only",
+  "firmware": "Requires firmware work",
+  "permission": "Requires additional Apple permissions",
+  "unsupported": "Unsupported"
+ },
+ "integrations": [
+  {
+   "id": "notifications",
+   "title": "Notifications",
+   "icon": "bell.badge",
+   "status": "awaiting",
+   "permission": "ancs",
+   "summary": "Mirrors iPhone alerts to Pocket (read-only)",
+   "sections": [
+    {
+     "header": "Mirroring",
+     "rows": [
+      {
+       "t": "toggle",
+       "key": "notif.enabled",
+       "label": "Show on Pocket",
+       "default": true,
+       "needs": "ancs"
+      },
+      {
+       "t": "toggle",
+       "key": "notif.calls",
+       "label": "Incoming call alerts",
+       "default": true
+      },
+      {
+       "t": "toggle",
+       "key": "notif.filter",
+       "label": "Only priority apps",
+       "default": false
+      }
+     ],
+     "footer": "ANCS delivers alerts straight from iOS to Pocket. Contents are hidden while Pocket is locked and are never logged."
+    },
+    {
+     "header": "Priority apps",
+     "rows": [
+      {
+       "t": "toggle",
+       "key": "app.messages",
+       "label": "Messages",
+       "default": true
+      },
+      {
+       "t": "toggle",
+       "key": "app.phone",
+       "label": "Phone",
+       "default": true
+      },
+      {
+       "t": "toggle",
+       "key": "app.mail",
+       "label": "Mail",
+       "default": false
+      },
+      {
+       "t": "toggle",
+       "key": "app.calendar",
+       "label": "Calendar",
+       "default": true
+      }
+     ],
+     "footer": "Filtering on Pocket requires new firmware."
+    },
+    {
+     "header": "Privacy",
+     "rows": [
+      {
+       "t": "choice",
+       "key": "notif.preview",
+       "label": "Preview on Pocket",
+       "options": [
+        "Title and message",
+        "Title only",
+        "App name only"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "calendar",
+   "title": "Calendar",
+   "icon": "calendar",
+   "status": "firmware",
+   "permission": "calendar",
+   "summary": "Next events, compact summaries",
+   "sections": [
+    {
+     "header": "Calendar",
+     "rows": [
+      {
+       "t": "toggle",
+       "key": "cal.enabled",
+       "label": "Sync events",
+       "default": false,
+       "needs": "calendar"
+      },
+      {
+       "t": "choice",
+       "key": "cal.range",
+       "label": "Range",
+       "options": [
+        "Today",
+        "3 days",
+        "7 days"
+       ]
+      },
+      {
+       "t": "value",
+       "label": "Last sync",
+       "bind": "lastSync"
+      }
+     ],
+     "footer": "Only title, time and place are sent, at most 20 events. Nothing is kept by PocketLink."
+    }
+   ]
+  },
+  {
+   "id": "reminders",
+   "title": "Reminders",
+   "icon": "checklist",
+   "status": "firmware",
+   "permission": "reminders",
+   "summary": "Open reminders due soon",
+   "sections": [
+    {
+     "header": "Reminders",
+     "rows": [
+      {
+       "t": "toggle",
+       "key": "rem.enabled",
+       "label": "Sync reminders",
+       "default": false,
+       "needs": "reminders"
+      },
+      {
+       "t": "choice",
+       "key": "rem.scope",
+       "label": "Include",
+       "options": [
+        "Due today",
+        "Due this week",
+        "All open"
+       ]
+      },
+      {
+       "t": "value",
+       "label": "Last sync",
+       "bind": "lastSync"
+      }
+     ],
+     "footer": "At most 30 open items."
+    }
+   ]
+  },
+  {
+   "id": "contacts",
+   "title": "Contacts",
+   "icon": "person.crop.circle",
+   "status": "firmware",
+   "permission": "contacts",
+   "summary": "Names and numbers you choose",
+   "sections": [
+    {
+     "header": "Contacts",
+     "rows": [
+      {
+       "t": "toggle",
+       "key": "con.enabled",
+       "label": "Sync selected contacts",
+       "default": false,
+       "needs": "contacts"
+      },
+      {
+       "t": "button",
+       "label": "Choose contacts",
+       "action": "pickContacts",
+       "needs": "contacts"
+      },
+      {
+       "t": "value",
+       "label": "Selected",
+       "bind": "contactsCount"
+      }
+     ],
+     "footer": "Only contacts you pick are sent."
+    }
+   ]
+  },
+  {
+   "id": "documents",
+   "title": "Documents",
+   "icon": "doc",
+   "status": "firmware",
+   "summary": "Send text files to the reader",
+   "sections": [
+    {
+     "header": "Transfer",
+     "rows": [
+      {
+       "t": "button",
+       "label": "Send a document",
+       "action": "sendDocument",
+       "needs": "link"
+      },
+      {
+       "t": "value",
+       "label": "Card free space",
+       "bind": "storage"
+      },
+      {
+       "t": "value",
+       "label": "Size limit",
+       "bind": "docLimit"
+      }
+     ],
+     "footer": "You pick each file. Plain text and Markdown only. The vault is never reachable from this transfer."
+    }
+   ]
+  },
+  {
+   "id": "notes",
+   "title": "Notes and links",
+   "icon": "note.text",
+   "status": "firmware",
+   "summary": "Push a note or URL to Pocket",
+   "sections": [
+    {
+     "header": "Send",
+     "rows": [
+      {
+       "t": "button",
+       "label": "Send a note",
+       "action": "sendNote",
+       "needs": "link"
+      },
+      {
+       "t": "button",
+       "label": "Send a link",
+       "action": "sendLink",
+       "needs": "link"
+      }
+     ],
+     "footer": "Text is limited to 1,000 characters. Pocket shows plain ASCII."
+    }
+   ]
+  },
+  {
+   "id": "weather",
+   "title": "Weather",
+   "icon": "cloud.sun",
+   "status": "firmware",
+   "permission": "location",
+   "summary": "Forecast line on the Pocket home screen",
+   "sections": [
+    {
+     "header": "Weather",
+     "rows": [
+      {
+       "t": "toggle",
+       "key": "wx.enabled",
+       "label": "Sync weather",
+       "default": false,
+       "needs": "location"
+      },
+      {
+       "t": "choice",
+       "key": "wx.unit",
+       "label": "Units",
+       "options": [
+        "Fahrenheit",
+        "Celsius"
+       ]
+      },
+      {
+       "t": "value",
+       "label": "Last sync",
+       "bind": "lastSync"
+      }
+     ],
+     "footer": "Needs a weather source. None is chosen yet."
+    }
+   ]
+  },
+  {
+   "id": "time",
+   "title": "Time",
+   "icon": "clock",
+   "status": "tested",
+   "summary": "Clock set from iPhone over Bluetooth",
+   "sections": [
+    {
+     "header": "Time",
+     "rows": [
+      {
+       "t": "value",
+       "label": "Source",
+       "bind": "timeSource"
+      },
+      {
+       "t": "value",
+       "label": "Last sync",
+       "bind": "lastSync"
+      }
+     ],
+     "footer": "Pocket reads the standard Current Time Service from iOS when it unlocks. No app action is needed."
+    }
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "id": "nowPlaying",
+   "title": "Now Playing",
+   "icon": "music.note",
+   "status": "firmware",
+   "confirm": "none",
+   "note": "Uses Apple Media Service: Pocket would talk to iOS directly. Not built in firmware yet."
+  },
+  {
+   "id": "playPause",
+   "title": "Play / Pause",
+   "icon": "playpause",
+   "status": "firmware",
+   "confirm": "none",
+   "note": "Apple Media Service remote command."
+  },
+  {
+   "id": "locate",
+   "title": "Locate iPhone",
+   "icon": "iphone.radiowaves.left.and.right",
+   "status": "firmware",
+   "confirm": "none",
+   "note": "Plays a sound through a local notification from PocketLink."
+  },
+  {
+   "id": "refresh",
+   "title": "Refresh Pocket",
+   "icon": "arrow.clockwise",
+   "status": "firmware",
+   "confirm": "none",
+   "note": "Asks Pocket to redraw and resend its status."
+  },
+  {
+   "id": "sendNote",
+   "title": "Send note",
+   "icon": "square.and.pencil",
+   "status": "firmware",
+   "confirm": "iphone",
+   "note": "Sends text you type to Pocket."
+  },
+  {
+   "id": "draft",
+   "title": "Draft message",
+   "icon": "message",
+   "status": "firmware",
+   "confirm": "iphone",
+   "note": "Opens Apple's message composer with Pocket's draft. iOS always requires you to tap Send."
+  },
+  {
+   "id": "shortcut",
+   "title": "Run Shortcut",
+   "icon": "square.stack",
+   "status": "firmware",
+   "confirm": "iphone",
+   "note": "Opens a Shortcut you chose. iOS brings Shortcuts to the foreground to run it."
+  },
+  {
+   "id": "syncNow",
+   "title": "Sync now",
+   "icon": "arrow.triangle.2.circlepath",
+   "status": "firmware",
+   "confirm": "none",
+   "note": "Sends every enabled integration."
+  }
+ ],
+ "settings": [
+  {
+   "id": "pairing",
+   "title": "Pairing and trust",
+   "icon": "link",
+   "sections": [
+    {
+     "header": "Device",
+     "rows": [
+      {
+       "t": "value",
+       "label": "Name",
+       "bind": "name"
+      },
+      {
+       "t": "value",
+       "label": "Bluetooth",
+       "bind": "connection"
+      },
+      {
+       "t": "value",
+       "label": "Trust",
+       "bind": "auth"
+      }
+     ]
+    },
+    {
+     "header": "Manage",
+     "rows": [
+      {
+       "t": "button",
+       "label": "Pair a device",
+       "action": "pair",
+       "needs": "none"
+      },
+      {
+       "t": "button",
+       "label": "Forget this device",
+       "action": "forget",
+       "needs": "none",
+       "confirm": "PocketLink stops connecting and deletes its keys. Also remove the device in iOS Bluetooth settings.",
+       "destructive": true
+      }
+     ],
+     "footer": "Bluetooth bonding only identifies a device. Commands also need PocketLink authorization, which needs new firmware."
+    }
+   ]
+  },
+  {
+   "id": "privacy",
+   "title": "Notification privacy",
+   "icon": "eye.slash",
+   "sections": [
+    {
+     "header": "On Pocket",
+     "rows": [
+      {
+       "t": "value",
+       "label": "While locked",
+       "bind": "lockedPolicy"
+      },
+      {
+       "t": "choice",
+       "key": "notif.preview",
+       "label": "While unlocked",
+       "options": [
+        "Title and message",
+        "Title only",
+        "App name only"
+       ]
+      }
+     ],
+     "footer": "Locked redaction is enforced by the firmware and cannot be turned off."
+    }
+   ]
+  },
+  {
+   "id": "home",
+   "title": "Home screen",
+   "icon": "square.grid.3x3",
+   "sections": [
+    {
+     "header": "Header",
+     "rows": [
+      {
+       "t": "toggle",
+       "key": "home.clock",
+       "label": "Large clock",
+       "default": true
+      },
+      {
+       "t": "toggle",
+       "key": "home.alerts",
+       "label": "Alerts strip",
+       "default": true
+      }
+     ]
+    },
+    {
+     "header": "Apps",
+     "rows": [
+      {
+       "t": "toggle",
+       "key": "home.tools",
+       "label": "Show network tools",
+       "default": true
+      },
+      {
+       "t": "choice",
+       "key": "home.size",
+       "label": "Grid",
+       "options": [
+        "3 x 5",
+        "3 x 4"
+       ]
+      }
+     ],
+     "footer": "Layout sync requires new firmware."
+    }
+   ]
+  },
+  {
+   "id": "display",
+   "title": "E-paper refresh",
+   "icon": "rectangle.on.rectangle",
+   "sections": [
+    {
+     "header": "Refresh",
+     "rows": [
+      {
+       "t": "choice",
+       "key": "epd.mode",
+       "label": "Profile",
+       "options": [
+        "Adaptive",
+        "Fast",
+        "Clean"
+       ]
+      },
+      {
+       "t": "toggle",
+       "key": "epd.fullOnLock",
+       "label": "Full clear on lock",
+       "default": true
+      }
+     ],
+     "footer": "Clearing on lock is a security behavior."
+    }
+   ]
+  },
+  {
+   "id": "power",
+   "title": "Power and sleep",
+   "icon": "battery.75",
+   "sections": [
+    {
+     "header": "Battery",
+     "rows": [
+      {
+       "t": "value",
+       "label": "Level",
+       "bind": "battery"
+      }
+     ]
+    },
+    {
+     "header": "Sleep",
+     "rows": [
+      {
+       "t": "choice",
+       "key": "pwr.lock",
+       "label": "Auto-lock",
+       "options": [
+        "30 s",
+        "1 min",
+        "5 min"
+       ]
+      },
+      {
+       "t": "choice",
+       "key": "pwr.light",
+       "label": "Backlight",
+       "options": [
+        "Off",
+        "Low",
+        "Medium"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "firmware",
+   "title": "Firmware",
+   "icon": "cpu",
+   "sections": [
+    {
+     "header": "Installed",
+     "rows": [
+      {
+       "t": "value",
+       "label": "Version",
+       "bind": "firmware"
+      },
+      {
+       "t": "value",
+       "label": "Update",
+       "bind": "update"
+      }
+     ]
+    },
+    {
+     "header": "Prepare update",
+     "rows": [
+      {
+       "t": "button",
+       "label": "Review update",
+       "action": "reviewUpdate",
+       "needs": "link"
+      }
+     ],
+     "footer": "PocketLink never flashes firmware. Updates are installed from your PC over USB."
+    }
+   ]
+  },
+  {
+   "id": "connectivity",
+   "title": "Connectivity",
+   "icon": "antenna.radiowaves.left.and.right",
+   "sections": [
+    {
+     "header": "Bluetooth",
+     "rows": [
+      {
+       "t": "toggle",
+       "key": "net.auto",
+       "label": "Reconnect automatically",
+       "default": true
+      },
+      {
+       "t": "value",
+       "label": "State",
+       "bind": "connection"
+      }
+     ],
+     "footer": "Do not swipe PocketLink closed; iOS stops reconnecting a force-quit app."
+    },
+    {
+     "header": "Wi-Fi",
+     "rows": [
+      {
+       "t": "value",
+       "label": "Status",
+       "bind": "wifi"
+      }
+     ],
+     "footer": "Wi-Fi passwords are entered on Pocket and never leave it."
+    }
+   ]
+  },
+  {
+   "id": "security",
+   "title": "Security and permissions",
+   "icon": "lock.shield",
+   "sections": [
+    {
+     "header": "iOS permissions",
+     "rows": [
+      {
+       "t": "value",
+       "label": "Notification access",
+       "bind": "perm.ancs"
+      },
+      {
+       "t": "value",
+       "label": "Calendar",
+       "bind": "perm.calendar"
+      },
+      {
+       "t": "value",
+       "label": "Reminders",
+       "bind": "perm.reminders"
+      },
+      {
+       "t": "value",
+       "label": "Contacts",
+       "bind": "perm.contacts"
+      },
+      {
+       "t": "value",
+       "label": "Location",
+       "bind": "perm.location"
+      },
+      {
+       "t": "button",
+       "label": "Open iOS Settings",
+       "action": "openSettings",
+       "needs": "none"
+      }
+     ]
+    },
+    {
+     "header": "Never transferred",
+     "rows": [
+      {
+       "t": "value",
+       "label": "Pocket PIN",
+       "bind": "never"
+      },
+      {
+       "t": "value",
+       "label": "Vault passwords",
+       "bind": "never"
+      },
+      {
+       "t": "value",
+       "label": "TOTP seeds and passkeys",
+       "bind": "never"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "diagnostics",
+   "title": "Diagnostics",
+   "icon": "stethoscope",
+   "sections": [
+    {
+     "header": "Link",
+     "rows": [
+      {
+       "t": "value",
+       "label": "State",
+       "bind": "connection"
+      },
+      {
+       "t": "value",
+       "label": "Authorization",
+       "bind": "auth"
+      },
+      {
+       "t": "value",
+       "label": "Last sync",
+       "bind": "lastSync"
+      },
+      {
+       "t": "value",
+       "label": "Last error",
+       "bind": "lastError"
+      }
+     ]
+    },
+    {
+     "header": "Log",
+     "rows": [
+      {
+       "t": "button",
+       "label": "Export diagnostic log",
+       "action": "exportLog",
+       "needs": "none"
+      }
+     ],
+     "footer": "Logs hold state changes only, never message contents."
+    }
+   ]
+  },
+  {
+   "id": "reset",
+   "title": "Reset PocketLink",
+   "icon": "arrow.counterclockwise",
+   "sections": [
+    {
+     "header": "App data",
+     "rows": [
+      {
+       "t": "button",
+       "label": "Reset app preferences",
+       "action": "resetPrefs",
+       "needs": "none",
+       "confirm": "Sync choices return to defaults. Pairing is kept.",
+       "destructive": true
+      },
+      {
+       "t": "button",
+       "label": "Forget device and reset",
+       "action": "forget",
+       "needs": "none",
+       "confirm": "Removes pairing and all PocketLink data from this iPhone.",
+       "destructive": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "about",
+   "title": "About PocketLink",
+   "icon": "info.circle",
+   "sections": [
+    {
+     "header": "PocketLink",
+     "rows": [
+      {
+       "t": "value",
+       "label": "Version",
+       "bind": "appVersion"
+      },
+      {
+       "t": "value",
+       "label": "Data",
+       "bind": "dataKind"
+      }
+     ],
+     "footer": "Companion app for PocketOS."
+    }
+   ]
+  }
+ ],
+ "hardware": {
+  "id": "hardware",
+  "title": "Hardware",
+  "sections": [
+   {
+    "header": "Device",
+    "rows": [
+     {
+      "t": "value",
+      "label": "Name",
+      "bind": "name"
+     },
+     {
+      "t": "value",
+      "label": "Model",
+      "bind": "model"
+     },
+     {
+      "t": "value",
+      "label": "Firmware",
+      "bind": "firmware"
+     }
+    ]
+   },
+   {
+    "header": "Status",
+    "rows": [
+     {
+      "t": "value",
+      "label": "Battery",
+      "bind": "battery"
+     },
+     {
+      "t": "value",
+      "label": "microSD",
+      "bind": "storage"
+     },
+     {
+      "t": "value",
+      "label": "Pocket lock",
+      "bind": "lock"
+     },
+     {
+      "t": "value",
+      "label": "Connection",
+      "bind": "connection"
+     }
+    ]
+   },
+   {
+    "header": "Built in",
+    "rows": [
+     {
+      "t": "value",
+      "label": "Display",
+      "bind": "display"
+     },
+     {
+      "t": "value",
+      "label": "Processor",
+      "bind": "cpu"
+     },
+     {
+      "t": "value",
+      "label": "Radios",
+      "bind": "radios"
+     },
+     {
+      "t": "value",
+      "label": "Cellular, speaker, mic",
+      "bind": "none"
+     }
+    ]
+   }
+  ]
+ }
+}
