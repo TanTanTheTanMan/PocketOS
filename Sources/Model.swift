@@ -163,7 +163,7 @@ struct DeviceState: Decodable {
         case "battery": return live("\(battery)%" + (charging ? ", charging" : ""))
         case "storage": return live(sd ? "\(sdFree.formatted()) GB free of \(sdTotal.formatted())" : "No card")
         case "firmware": return live(firmware)
-        case "update": return live == true ? "Updates over USB" : !fresh || !hasTelemetry ? "Unknown" : (update ? "0.10 available" : "Up to date")
+        case "update": return self.live == true ? "Updates over USB" : !fresh || !hasTelemetry ? "Unknown" : (update ? "0.10 available" : "Up to date")
         case "lock": return !fresh || !hasTelemetry ? "Unknown" : (locked ? "Locked" : "Unlocked")
         case "lastSync": return !known ? "Never" : (syncing ? "Syncing…" : lastSync)
         case "lastError": return outcome == "failed" ? "Action rejected by device" : (outcome == "expired" ? "Request expired" : "None")
@@ -177,7 +177,7 @@ struct DeviceState: Decodable {
         case "never": return "Never"
         case "lockedPolicy": return "Always hidden"
         case "appVersion": return "0.3"
-        case "dataKind": return live == true ? "Live connection" : "Simulated"
+        case "dataKind": return self.live == true ? "Live connection" : "Simulated"
         default:
             if bind.hasPrefix("perm.") { return allowed(String(bind.dropFirst(5))) ? "Allowed" : "Not allowed" }
             return "—"
