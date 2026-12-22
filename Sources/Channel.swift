@@ -2,7 +2,7 @@ import Foundation
 
 /// PocketLink channel, version 1. Must match core/connectivity/phone_channel.hpp.
 enum Message: UInt8 {
-    case hello = 1, note = 2, open = 3, key = 4, light = 5, text = 6, url = 7, weather = 8, agenda = 9
+    case hello = 1, note = 2, open = 3, key = 4, light = 5, text = 6, url = 7, weather = 8, agenda = 9, dotState = 10
 }
 
 enum Reply: UInt8, Error {
@@ -10,7 +10,7 @@ enum Reply: UInt8, Error {
 }
 
 enum Channel {
-    static let version: UInt8 = 1, status: UInt8 = 0x81, result: UInt8 = 0x82, ask: UInt8 = 0x83
+    static let version: UInt8 = 1, status: UInt8 = 0x81, result: UInt8 = 0x82, ask: UInt8 = 0x83, dot: UInt8 = 0x84
     static let maxText = 1000, maxFrame = 180
 
     static func frames(_ type: Message, request: UInt8, payload: Data, limit: Int) -> [Data] {

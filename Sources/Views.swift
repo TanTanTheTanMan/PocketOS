@@ -25,6 +25,9 @@ struct RootView: View {
             .modifier(ToastLayer())
         }
         .sheet(item: $model.draft) { DraftSheet(draft: $0) }
+        .sheet(item: $model.dot) { m in
+            MessageSheet(to: model.dotRecipient, text: m.text) { model.dotDone(m, sent: $0) }.ignoresSafeArea()
+        }
         .modifier(ToastLayer())
         .onAppear { tab = startTab; if model.demo { model.cover = Cover(rawValue: startCover) } }
     }

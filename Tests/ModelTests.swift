@@ -87,6 +87,15 @@ final class ModelTests: XCTestCase {
         XCTAssertNil(WeatherSync.message(Data("{}".utf8), place: "A", fahrenheit: true))
         XCTAssertEqual(WeatherSync.url(40.7, -74, true)?.host, "api.open-meteo.com")
     }
+    func testDotMessageParts() {
+        var parts = DotParts()
+        XCTAssertNil(parts.add(Data([1, 0x84, 7, 0, 2]) + Data("Dot\nHel".utf8)))
+        XCTAssertEqual(parts.add(Data([1, 0x84, 7, 1, 2]) + Data("lo".utf8)), DotMessage(id: 7, name: "Dot", text: "Hello"))
+        XCTAssertNil(parts.add(Data([1, 0x84, 7, 1, 2]) + Data("lo".utf8)), "a repeated part")
+        XCTAssertNil(parts.add(Data([1, 0x84, 8, 1, 2]) + Data("lo".utf8)), "a missing first part")
+        XCTAssertNil(parts.add(Data([1, 0x84, 9, 0, 1]) + Data("Dot\n".utf8)), "no text")
+        XCTAssertNil(parts.add(Data([1, 0x84])))
+    }
     func testAgendaMessage() {
         let now = Date(timeIntervalSince1970: 1797904800)
         let items = [AgendaSync.Item(reminder: false, day: 20809, start: 540, end: 570, title: "Caf\u{E9} \u{1F4E6}\nwith Ana"),
@@ -98,7 +107,7 @@ final class ModelTests: XCTestCase {
         XCTAssertTrue(text.hasSuffix(String(repeating: "x", count: 48)))
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(secondsFromGMT: -5 * 3600)!
-        XCTAssertEqual(AgendaSync.day(now, c), 20809)
+        XCTAssertEqual(AgendaSync.day(now, c), 20808)  // 02:00 UTC is still the day before
     }
     func testUnbuiltFeaturesSayNo() {
         var s = DeviceState()
