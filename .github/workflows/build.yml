@@ -38,6 +38,8 @@ jobs:
           shot settings -startTab settings
           shot explore -startCover explore
           shot control -startCover control
+          xcrun simctl terminate "$SIM" local.pocketos.PocketLink; sleep 3
+          xcrun simctl io "$SIM" screenshot --type=jpeg shots/springboard.jpg
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots
