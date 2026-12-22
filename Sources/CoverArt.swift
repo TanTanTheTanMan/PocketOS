@@ -3,7 +3,7 @@ import UIKit
 /// Finds an album cover in Apple's public catalog and turns it into 16 grays for Pocket.
 /// Only the title, artist and album are sent, to Apple.
 enum CoverArt {
-    static let size = 320, piece = 960  // must match core/connectivity/media.hpp
+    static let size = 240, piece = 960  // must match core/connectivity/media.hpp
 
     struct Song: Decodable {
         let trackName: String?, artistName: String?, collectionName: String?, artworkUrl100: String?
@@ -16,7 +16,7 @@ enum CoverArt {
         guard t.count == 3, let url = search(title: t[0], artist: t[1], album: t[2]) else { return nil }
         let answer = try JSONDecoder().decode(Answer.self, from: await load(url))
         guard let art = best(answer.results, title: t[0], artist: t[1], album: t[2])?.artworkUrl100,
-              let picture = URL(string: art.replacingOccurrences(of: "100x100bb", with: "640x640bb")), picture.scheme == "https",
+              let picture = URL(string: art.replacingOccurrences(of: "100x100bb", with: "600x600bb")), picture.scheme == "https",
               let image = UIImage(data: try await load(picture))?.cgImage else { return nil }
         return pack(image)
     }

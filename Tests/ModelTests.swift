@@ -134,13 +134,13 @@ final class ModelTests: XCTestCase {
             UIColor.white.setFill(); c.fill(CGRect(x: 0, y: 320, width: 640, height: 320))
         }
         let pixels = try XCTUnwrap(CoverArt.pack(XCTUnwrap(image.cgImage)))
-        XCTAssertEqual(pixels.count, 51200)
+        XCTAssertEqual(pixels.count, 28800)
         XCTAssertEqual(pixels[0], 0x00)
-        XCTAssertEqual(pixels[51199], 0xFF)
+        XCTAssertEqual(pixels[28799], 0xFF)
         let pieces = CoverArt.pieces(pixels, id: 9)
-        XCTAssertEqual(pieces.count, 54)
-        XCTAssertEqual([UInt8](pieces[53].prefix(2)), [9, 53])
-        XCTAssertEqual(pieces[53].count, 322)
+        XCTAssertEqual(pieces.count, 30)
+        XCTAssertEqual([UInt8](pieces[29].prefix(2)), [9, 29])
+        XCTAssertEqual(pieces[29].count, 962)
         XCTAssertLessThanOrEqual(pieces[0].count, Channel.maxText)
     }
     func testAgendaMessage() {
