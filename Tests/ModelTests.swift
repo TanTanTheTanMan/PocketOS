@@ -87,6 +87,23 @@ final class ModelTests: XCTestCase {
         XCTAssertNil(WeatherSync.message(Data("{}".utf8), place: "A", fahrenheit: true))
         XCTAssertEqual(WeatherSync.url(40.7, -74, true)?.host, "api.open-meteo.com")
     }
+    func testSlackPieces() throws {
+        XCTAssertEqual(SlackRelay.directMessage(in: "https://example.slack.com/archives/D0123456789/p1797904800000100"), "D0123456789")
+        XCTAssertNil(SlackRelay.directMessage(in: "https://example.slack.com/archives/C0123456789"), "a channel is not private")
+        XCTAssertEqual(SlackRelay.escape("<!channel> & co"), "&lt;!channel&gt; &amp; co")
+        XCTAssertEqual(SlackRelay.plain(" See <https://example.com|the page> &amp; &lt;b&gt; "), "See the page & <b>")
+        XCTAssertEqual(String(decoding: SlackRelay.form(["text": "a+b&c=d e"]), as: UTF8.self), "text=a%2Bb%26c%3Dd%20e")
+        let json = """
+        {"messages":[{"ts":"30.000200","user":"UDOT","text":"Later"},{"ts":"30.000100","user":"UDOT","text":"Sooner"},
+                     {"ts":"20.000000","user":"UME","text":"Mine"},{"ts":"10.000000","user":"UDOT","text":"","reply_count":1},
+                     {"ts":"5.000000","user":"UDOT","subtype":"channel_join","text":"joined"},{"ts":"bad","user":"UDOT","text":"x"}]}
+        """
+        let all = try JSONDecoder().decode(SlackRelay.Messages.self, from: Data(json.utf8)).messages
+        let found = SlackRelay.answers(all, me: "UME")
+        XCTAssertEqual(found.map(\.text), ["[Open Slack to see this one]", "Sooner", "Later"])
+        XCTAssertEqual([UInt8](found[1].payload.prefix(9)), [30, 0, 0, 0, 100, 0, 0, 0, UInt8(ascii: "S")])
+        XCTAssertLessThanOrEqual(DotReply(seconds: 1, micros: 1, text: String(repeating: "é", count: 2000)).payload.count, 908)
+    }
     func testDotMessageParts() {
         var parts = DotParts()
         XCTAssertNil(parts.add(Data([1, 0x84, 7, 0, 2]) + Data("Dot\nHel".utf8)))

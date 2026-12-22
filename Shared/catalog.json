@@ -387,7 +387,7 @@
    "icon": "bubble.left.and.bubble.right",
    "status": "awaiting",
    "confirm": "iphone",
-   "note": "Type on Pocket, then tap once here to send. Replies reach Pocket as alerts."
+   "note": "Type on Pocket and it goes to your dot in Slack. Replies come back to Pocket."
   },
   {
    "id": "draft",

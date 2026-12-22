@@ -2,7 +2,7 @@ import Foundation
 
 /// PocketLink channel, version 1. Must match core/connectivity/phone_channel.hpp.
 enum Message: UInt8 {
-    case hello = 1, note = 2, open = 3, key = 4, light = 5, text = 6, url = 7, weather = 8, agenda = 9, dotState = 10
+    case hello = 1, note = 2, open = 3, key = 4, light = 5, text = 6, url = 7, weather = 8, agenda = 9, dotState = 10, dotReply = 11
 }
 
 enum Reply: UInt8, Error {

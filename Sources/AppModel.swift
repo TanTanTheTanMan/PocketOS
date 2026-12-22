@@ -1,5 +1,4 @@
 import EventKit
-import MessageUI
 import SwiftUI
 
 struct Toast: Equatable { let text: String; let tone: String }
@@ -14,7 +13,6 @@ struct Draft: Identifiable {
     let title: String, placeholder: String, button: String, done: String
     static let note = Draft(id: "note", title: "New note", placeholder: "Write something", button: "Send", done: "Note sent")
     static let link = Draft(id: "link", title: "Send a link", placeholder: "https://", button: "Send", done: "Link sent")
-    static let dot = Draft(id: "dot", title: "Your ChatGPT dot", placeholder: "Phone number or email you text it at", button: "Save", done: "Dot saved")
     static let message = Draft(id: "message", title: "New message", placeholder: "Message", button: "Open in Messages", done: "Draft opened")
 }
 
@@ -40,8 +38,10 @@ final class AppModel: ObservableObject {
     private var agendaSent: Date?
     private var agendaBusy = false, agendaAgain = false
     private var wasLinked = false
-    private let dotAlerts = DotAlerts()
-    @Published var dot: DotMessage?
+    private let slack = SlackRelay()
+    private var repliesBusy = false
+    private var repliesSent: [DotReply] = []
+    @Published var slackSheet = false
 
     init(link: Link? = Link()) {
         self.link = link
@@ -49,13 +49,9 @@ final class AppModel: ObservableObject {
         link?.onAsk = { [weak self] what in
             if what == .weather { self?.syncWeather(force: true) }
             if what == .agenda { self?.syncAgenda() }
+            if what == .dotReply { self?.syncReplies() }
         }
-        link?.onDot = { [weak self] m in
-            guard let self else { return }
-            self.link?.send(.dotState, Data([m.id, DotMessage.State.onPhone.rawValue])) { _ in }
-            if UIApplication.shared.applicationState == .active { self.openDot(m) } else { self.dotAlerts.show(m) }
-        }
-        dotAlerts.onOpen = { [weak self] in self?.openDot($0) }
+        link?.onDot = { [weak self] in self?.relay($0) }
         agenda.onChange = { [weak self] in self?.refresh(); self?.syncAgenda() }
         weather.onChange = { [weak self] in self?.refresh(); self?.syncWeather() }
         refresh()
@@ -87,6 +83,7 @@ final class AppModel: ObservableObject {
         }
         state = real
         if real.linked && !wasLinked { DispatchQueue.main.async { [weak self] in self?.syncWeather(force: true); self?.syncAgenda() } }
+        if !real.linked { repliesSent = [] }  // Pocket may have restarted
         wasLinked = real.linked
     }
     func readSignal() { if !demo { link?.readSignal() } }
@@ -118,36 +115,63 @@ final class AppModel: ObservableObject {
         switch draft.id {
         case "note": send(.note, text, done: draft.done)
         case "link": send(.url, text, done: draft.done)
-        case "dot":
-            set("dot.address", text.trimmingCharacters(in: .whitespacesAndNewlines))
-            dotAlerts.askPermission()
-            toast = Toast(text: draft.done, tone: "ok")
         case "type": send(.text, Channel.utf8(text, limit: 200), done: draft.done)
         default: finish(draft.done)
         }
     }
-    // MARK: ChatGPT dot
+    // MARK: ChatGPT dot, through Slack
 
-    private var dotAddress: String { prefs["dot.address"] as? String ?? "" }
+    var slackReady: Bool { slack.account != nil }
 
-    /// Texting a dot is the only route that takes text from another app. Without it: copy, and open ChatGPT.
-    private func openDot(_ m: DotMessage) {
-        cover = nil
-        draft = nil
-        if !dotAddress.isEmpty, MFMessageComposeViewController.canSendText() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.dot = m }  // after any open sheet is gone
-            return
+    /// What went wrong, or nil.
+    func connectSlack(token: String, link: String) async -> String? {
+        do { try await slack.connect(token: token, link: link) } catch { return (error as? SlackRelay.Failure)?.text ?? "That didn't work" }
+        await MainActor.run { toast = Toast(text: "Slack connected", tone: "ok"); objectWillChange.send() }
+        return nil
+    }
+    func disconnectSlack() {
+        slack.forget()
+        repliesSent = []
+        objectWillChange.send()
+        toast = Toast(text: "Slack disconnected", tone: "ok")
+    }
+
+    /// Off until you connect Slack here. After that, sending on Pocket is the confirmation.
+    private func relay(_ m: DotMessage) {
+        let tell = { [weak self] (s: DotMessage.State) in self?.link?.send(.dotState, Data([m.id, s.rawValue])) { _ in } }
+        guard slackReady else { tell(.notSetUp); return }
+        tell(.onPhone)
+        let time = UIApplication.shared.beginBackgroundTask()
+        Task { @MainActor in
+            defer { UIApplication.shared.endBackgroundTask(time) }
+            do {
+                try await slack.post(m.text)
+                tell(.sent)
+            } catch {
+                tell(.failed)
+                toast = Toast(text: (error as? SlackRelay.Failure)?.text ?? "Slack didn't take it", tone: "bad")
+            }
         }
-        UIPasteboard.general.setItems([["public.utf8-plain-text": m.text]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(600)])
-        toast = Toast(text: "Copied. Paste it to \(m.name).", tone: "ok")
-        link?.send(.dotState, Data([m.id, DotMessage.State.copied.rawValue])) { _ in }
-        if let url = URL(string: "https://chatgpt.com/") { UIApplication.shared.open(url) }
     }
-    func dotDone(_ m: DotMessage, sent: Bool) {
-        dot = nil
-        link?.send(.dotState, Data([m.id, (sent ? DotMessage.State.sent : .cancelled).rawValue])) { _ in }
+
+    /// Pocket asks while its dot screen is open, so nothing is polled otherwise.
+    private func syncReplies() {
+        guard slackReady, state.linked, !repliesBusy else { return }
+        repliesBusy = true
+        let time = UIApplication.shared.beginBackgroundTask()
+        Task { @MainActor in
+            defer { repliesBusy = false; UIApplication.shared.endBackgroundTask(time) }
+            guard let found = try? await slack.replies() else { return }
+            for r in found where !repliesSent.contains(r) {
+                let reply = await withCheckedContinuation { (c: CheckedContinuation<Reply, Never>) in
+                    guard let link else { return c.resume(returning: .noAnswer) }
+                    link.send(.dotReply, r.payload) { c.resume(returning: $0) }
+                }
+                guard reply == .ok else { return }
+                repliesSent = (repliesSent + [r]).suffix(30)
+            }
+        }
     }
-    var dotRecipient: String { dotAddress }
 
     func setLight(_ level: Double) {
         if demo { set("backlight", level); return }
@@ -281,7 +305,7 @@ final class AppModel: ObservableObject {
                 self.active = self.active.subtracting(["unpaired"]).union(["connected"])
             }
         case "forget":
-            if demo { active = active.subtracting(["connected"]).union(["unpaired"]) } else { link?.forget() }
+            if demo { active = active.subtracting(["connected"]).union(["unpaired"]) } else { link?.forget(); slack.forget() }
             resetPrefs()
             toast = Toast(text: "Pocket forgotten", tone: "ok")
         case "resetPrefs":
@@ -294,9 +318,7 @@ final class AppModel: ObservableObject {
         case "sendNote": draft = .note
         case "sendLink": draft = .link
         case "draft": draft = .message
-        case "dot":
-            if !demo { dotAlerts.askPermission() }
-            draft = .dot
+        case "dot": demo ? finish("Dot connected") : (slackSheet = true)
         case "sendDocument":
             if !state.sd { toast = Toast(text: "Pocket has no memory card", tone: "bad") }
             else if state.sdFree < 1 { toast = Toast(text: "Not enough space on Pocket", tone: "bad") }
