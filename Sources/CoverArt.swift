@@ -34,7 +34,7 @@ enum CoverArt {
             }
         }
         guard let art = found?.artworkUrl100,
-              let picture = URL(string: art.replacingOccurrences(of: "100x100bb", with: "600x600bb")), picture.scheme == "https",
+              let picture = URL(string: art.replacingOccurrences(of: "100x100bb", with: "300x300bb")), picture.scheme == "https",
               let image = UIImage(data: try await load(picture))?.cgImage else { return nil }
         return pack(image)
     }

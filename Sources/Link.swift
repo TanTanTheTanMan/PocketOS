@@ -52,7 +52,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         request &+= 1
         let id = request
         waiting[id] = done
-        write(type, payload, id)
+        write(type, payload, id, fast: type == .cover)
         // One resend with the same number: Pocket answers it without running it twice.
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             if self?.waiting[id] != nil { self?.write(type, payload, id) }
@@ -61,10 +61,12 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             self?.waiting.removeValue(forKey: id)?(.noAnswer)
         }
     }
-    private func write(_ type: Message, _ payload: Data, _ id: UInt8) {
+    /// Fast writes do not wait for a receipt per frame. Pocket still answers the whole message, and the resend is a careful one.
+    private func write(_ type: Message, _ payload: Data, _ id: UInt8, fast: Bool = false) {
         guard let p = peripheral, let rx else { return }
+        let quick = fast && rx.properties.contains(.writeWithoutResponse)
         for f in Channel.frames(type, request: id, payload: payload, limit: p.maximumWriteValueLength(for: .withoutResponse)) {
-            p.writeValue(f, for: rx, type: .withResponse)
+            p.writeValue(f, for: rx, type: quick ? .withoutResponse : .withResponse)
         }
     }
 
