@@ -87,11 +87,24 @@ final class ModelTests: XCTestCase {
         XCTAssertNil(WeatherSync.message(Data("{}".utf8), place: "A", fahrenheit: true))
         XCTAssertEqual(WeatherSync.url(40.7, -74, true)?.host, "api.open-meteo.com")
     }
+    func testAgendaMessage() {
+        let now = Date(timeIntervalSince1970: 1797904800)
+        let items = [AgendaSync.Item(reminder: false, day: 20809, start: 540, end: 570, title: "Caf\u{E9} \u{1F4E6}\nwith Ana"),
+                     AgendaSync.Item(reminder: true, day: 0, start: -1, end: -1, title: "\u{1F4E6}")]
+        XCTAssertEqual(AgendaSync.message(items, now: now), "C1\n1797904800\nE,20809,540,570,Cafe with Ana\nR,0,-1,Reminder")
+        let many = Array(repeating: AgendaSync.Item(reminder: true, day: 20809, start: 600, end: -1, title: String(repeating: "x", count: 90)), count: 40)
+        let text = AgendaSync.message(many, now: now)
+        XCTAssertLessThanOrEqual(text.utf8.count, Channel.maxText)
+        XCTAssertTrue(text.hasSuffix(String(repeating: "x", count: 48)))
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(secondsFromGMT: -5 * 3600)!
+        XCTAssertEqual(AgendaSync.day(now, c), 20809)
+    }
     func testUnbuiltFeaturesSayNo() {
         var s = DeviceState()
         s.live = true
         s.conn = .connected
-        XCTAssertEqual(s.blockReason("link", item: "calendar"), "Not available yet")
+        XCTAssertEqual(s.blockReason("link", item: "contacts"), "Not available yet")
         XCTAssertEqual(s.blockReason("link", item: "sendNote"), "")
         s.control = false
         XCTAssertFalse(s.controlBlock.isEmpty)

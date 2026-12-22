@@ -15,6 +15,8 @@ targets:
       properties:
         UILaunchScreen: {}
         NSLocationWhenInUseUsageDescription: Gets the forecast for your area and sends it to Pocket.
+        NSCalendarsFullAccessUsageDescription: Shows your next events on Pocket.
+        NSRemindersFullAccessUsageDescription: Shows your open reminders on Pocket.
         NSBluetoothAlwaysUsageDescription: Keeps your PocketOS device connected.
         UIBackgroundModes: [bluetooth-central]
     settings:

@@ -110,7 +110,7 @@
    "id": "calendar",
    "title": "Calendar",
    "icon": "calendar",
-   "status": "firmware",
+   "status": "awaiting",
    "permission": "calendar",
    "summary": "Your next events, at a glance.",
    "sections": [
@@ -135,12 +135,13 @@
        ]
       },
       {
-       "t": "value",
-       "label": "Last sync",
-       "bind": "lastSync"
+       "t": "button",
+       "label": "Update now",
+       "action": "updateAgenda",
+       "needs": "link"
       }
      ],
-     "footer": "Only titles, times and places are sent."
+     "footer": "Titles, times and places go straight to Pocket over Bluetooth. Pocket keeps them in memory only."
     }
    ]
   },
@@ -148,7 +149,7 @@
    "id": "reminders",
    "title": "Reminders",
    "icon": "checklist",
-   "status": "firmware",
+   "status": "awaiting",
    "permission": "reminders",
    "summary": "What's due, always with you.",
    "sections": [
@@ -173,11 +174,13 @@
        ]
       },
       {
-       "t": "value",
-       "label": "Last sync",
-       "bind": "lastSync"
+       "t": "button",
+       "label": "Update now",
+       "action": "updateAgenda",
+       "needs": "link"
       }
-     ]
+     ],
+     "footer": "Titles and due times go straight to Pocket over Bluetooth."
     }
    ]
   },
@@ -344,7 +347,7 @@
    "icon": "music.note",
    "status": "firmware",
    "confirm": "none",
-   "note": "Uses Apple Media Service: Pocket would talk to iOS directly. Not built in firmware yet."
+   "note": "Open Music on Pocket to see and control what is playing. It talks to iOS directly."
   },
   {
    "id": "playPause",

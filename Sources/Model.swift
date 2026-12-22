@@ -85,7 +85,7 @@ struct DeviceState: Decodable {
     var screen: String?
     var light: Int?
 
-    static let notBuilt: Set<String> = ["calendar", "reminders", "contacts", "documents",
+    static let notBuilt: Set<String> = ["contacts", "documents",
                                         "nowPlaying", "playPause", "locate", "draft", "shortcut"]
     /// Pages whose switches do not reach real hardware yet.
     static let inert: Set<String> = ["notifications", "teams", "outlook", "privacy", "home", "display", "power", "connectivity"]
@@ -132,6 +132,7 @@ struct DeviceState: Decodable {
     func blockReason(_ needs: String, item: String? = nil) -> String {
         if needs == "none" { return "" }
         if needs != "link" { return allowed(needs) ? "" : "iOS permission needed" }
+        if live == true, item == "nowPlaying" { return "Open Music on Pocket" }  // it talks to iOS directly
         if isUnsupported(item) { return live == true ? "Not available yet" : "This firmware does not support it" }
         if !linked { return conn != .unauth ? "Pocket is not connected" : telemetry == false ? "Pair with a code first" : "Pocket is not authorized" }
         if locked { return "Unlock Pocket first" }

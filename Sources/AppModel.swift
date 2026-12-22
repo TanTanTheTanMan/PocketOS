@@ -1,3 +1,4 @@
+import EventKit
 import SwiftUI
 
 struct Toast: Equatable { let text: String; let tone: String }
@@ -33,12 +34,19 @@ final class AppModel: ObservableObject {
     private let weather = WeatherSync()
     private var weatherSent: Date?
     private var weatherBusy = false
+    private let agenda = AgendaSync()
+    private var agendaSent: Date?
+    private var agendaBusy = false, agendaAgain = false
     private var wasLinked = false
 
     init(link: Link? = Link()) {
         self.link = link
         link?.onChange = { [weak self] in self?.refresh() }
-        link?.onAsk = { [weak self] what in if what == .weather { self?.syncWeather(force: true) } }
+        link?.onAsk = { [weak self] what in
+            if what == .weather { self?.syncWeather(force: true) }
+            if what == .agenda { self?.syncAgenda() }
+        }
+        agenda.onChange = { [weak self] in self?.refresh(); self?.syncAgenda() }
         weather.onChange = { [weak self] in self?.refresh(); self?.syncWeather() }
         refresh()
     }
@@ -48,7 +56,8 @@ final class AppModel: ObservableObject {
         var real = DeviceState()
         real.conn = link?.conn ?? .unpaired
         real.rssi = link?.rssi
-        real.perms = ["ancs": link?.ancsAllowed ?? false, "location": weather.allowed]
+        real.perms = ["ancs": link?.ancsAllowed ?? false, "location": weather.allowed,
+                      "calendar": AgendaSync.allowed(.event), "reminders": AgendaSync.allowed(.reminder)]
         real.live = true
         if let s = link?.status, real.conn == .connected {
             real.battery = s.battery
@@ -67,7 +76,7 @@ final class AppModel: ObservableObject {
             real.lastSync = "Not reported"
         }
         state = real
-        if real.linked && !wasLinked { DispatchQueue.main.async { [weak self] in self?.syncWeather(force: true) } }
+        if real.linked && !wasLinked { DispatchQueue.main.async { [weak self] in self?.syncWeather(force: true); self?.syncAgenda() } }
         wasLinked = real.linked
     }
     func readSignal() { if !demo { link?.readSignal() } }
@@ -137,6 +146,40 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: Calendar and reminders
+
+    private func days(_ key: String, _ fallback: String) -> Int {
+        ["Today": 1, "3 days": 3, "7 days": 7, "Due today": 1, "Due this week": 7, "All open": 0][prefs[key] as? String ?? fallback] ?? 1
+    }
+
+    /// Runs when linked, when something changes in Calendar or Reminders, and when Pocket asks.
+    func syncAgenda(tell: Bool = false, clear: Bool = false) {
+        let events = flag("cal.enabled"), reminders = flag("rem.enabled")
+        guard !demo, state.linked, events || reminders || clear else { return }
+        if agendaBusy { agendaAgain = true; return }
+        agendaBusy = true
+        let time = UIApplication.shared.beginBackgroundTask()
+        Task { @MainActor in
+            let text = await agenda.summary(eventDays: events ? days("cal.range", "Today") : nil, reminderDays: reminders ? days("rem.scope", "Due today") : nil)
+            let reply = await withCheckedContinuation { (c: CheckedContinuation<Reply, Never>) in
+                guard let link else { return c.resume(returning: .noAnswer) }
+                link.send(.agenda, Channel.utf8(text)) { c.resume(returning: $0) }
+            }
+            if reply == .ok { agendaSent = Date(); objectWillChange.send() }
+            if tell { toast = reply == .ok ? Toast(text: "Today is on Pocket", tone: "ok") : reply == .unsupported ? Toast(text: "Update Pocket first", tone: "warn") : Toast(text: "Pocket didn't take it", tone: "bad") }
+            agendaBusy = false
+            UIApplication.shared.endBackgroundTask(time)
+            if agendaAgain { agendaAgain = false; syncAgenda() }
+        }
+    }
+
+    /// Asks iOS the first time; after a no, only the Settings app can change it.
+    func allow(_ permission: String?) {
+        if !demo, permission == "calendar", AgendaSync.undecided(.event) { agenda.requestPermission(.event) }
+        else if !demo, permission == "reminders", AgendaSync.undecided(.reminder) { agenda.requestPermission(.reminder) }
+        else { perform(permission == "location" ? "allowLocation" : "openSettings") }
+    }
+
     // MARK: Preferences
 
     func toggle(_ row: Row) -> Binding<Bool> {
@@ -152,6 +195,7 @@ final class AppModel: ObservableObject {
         prefs[key] = value
         UserDefaults.standard.set(prefs, forKey: "prefs")
         if key == "wx.enabled", value as? Bool == false { weather.forget(); weatherSent = nil }
+        if key.hasPrefix("cal.") || key.hasPrefix("rem.") { syncAgenda(tell: true, clear: true) }  // turning off clears Pocket
         if key.hasPrefix("wx.") { syncWeather(force: true, tell: key == "wx.enabled") }
     }
     private func resetPrefs() {
@@ -162,6 +206,10 @@ final class AppModel: ObservableObject {
     func mainToggle(_ page: Page) -> Row? { page.sections.first?.rows.first { $0.t == "toggle" } }
     func status(_ page: Page) -> (text: String, tone: String) {
         if page.id == "weather", !demo, weatherOn, state.linked, weather.allowed, let sent = weatherSent {
+            return ("Sent \(sent.formatted(date: .omitted, time: .shortened))", "ok")
+        }
+        if ["calendar", "reminders"].contains(page.id), !demo, state.linked, let p = page.permission, state.allowed(p),
+           flag(page.id == "calendar" ? "cal.enabled" : "rem.enabled"), let sent = agendaSent {
             return ("Sent \(sent.formatted(date: .omitted, time: .shortened))", "ok")
         }
         return state.integrationStatus(page, on: mainToggle(page).map { toggle($0).wrappedValue } ?? true)
@@ -217,6 +265,7 @@ final class AppModel: ObservableObject {
         case "locate": finish("Playing a sound")
         case "refresh": demo ? finish("Pocket refreshed") : send(.key, "refresh", done: "Pocket refreshed")
         case "shortcut": finish("Shortcut opened")
+        case "updateAgenda": demo ? finish("Today sent") : syncAgenda(tell: true)
         case "media": finish("Sent to Music")
         case "reviewUpdate": toast = Toast(text: "Updates install from your computer", tone: "")
         default: finish("Done")
