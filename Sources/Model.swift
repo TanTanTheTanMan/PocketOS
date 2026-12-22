@@ -79,6 +79,22 @@ struct DeviceState: Decodable {
     var rssi: Int?
     /// False on real hardware until firmware can report battery, storage, version and lock state.
     var telemetry: Bool? = true
+    /// Set on real hardware. Demo data leaves these nil.
+    var live: Bool?
+    var control: Bool?
+    var screen: String?
+    var light: Int?
+
+    static let notBuilt: Set<String> = ["calendar", "reminders", "contacts", "documents", "weather",
+                                        "nowPlaying", "playPause", "locate", "draft", "shortcut"]
+    /// Pages whose switches do not reach real hardware yet.
+    static let inert: Set<String> = ["notifications", "teams", "outlook", "privacy", "home", "display", "power", "connectivity"]
+    func isInert(_ page: String) -> Bool { live == true && Self.inert.contains(page) }
+    /// Why the phone may not control Pocket right now. Empty means it may.
+    var controlBlock: String {
+        let why = blockReason("link")
+        return !why.isEmpty || control != false ? why : "Turn on Phone control on Pocket"
+    }
 
     var linked: Bool { conn == .connected }
     var known: Bool { conn != .unpaired }
@@ -108,23 +124,24 @@ struct DeviceState: Decodable {
     func allowed(_ permission: String) -> Bool { perms[permission] ?? false }
 
     func isUnsupported(_ id: String?) -> Bool {
-        unsupported && ["calendar", "weather", "nowPlaying", "playPause", "documents"].contains(id ?? "")
+        live == true ? Self.notBuilt.contains(id ?? "")
+            : unsupported && ["calendar", "weather", "nowPlaying", "playPause", "documents"].contains(id ?? "")
     }
 
     /// Empty string means the control is allowed.
     func blockReason(_ needs: String, item: String? = nil) -> String {
         if needs == "none" { return "" }
         if needs != "link" { return allowed(needs) ? "" : "iOS permission needed" }
-        if isUnsupported(item) { return "This firmware does not support it" }
-        if !linked { return conn != .unauth ? "Pocket is not connected" : telemetry == false ? "Needs a Pocket update" : "Pocket is not authorized" }
+        if isUnsupported(item) { return live == true ? "Not available yet" : "This firmware does not support it" }
+        if !linked { return conn != .unauth ? "Pocket is not connected" : telemetry == false ? "Pair with a code first" : "Pocket is not authorized" }
         if locked { return "Unlock Pocket first" }
         return ""
     }
 
     func integrationStatus(_ page: Page, on: Bool) -> (text: String, tone: String) {
         let hasToggle = page.sections.first?.rows.contains { $0.t == "toggle" } ?? false
-        if isUnsupported(page.id) { return ("Not supported by this firmware", "") }
-        if hasToggle && !on { return ("Off", "") }
+        if isUnsupported(page.id) { return (live == true ? "Not available yet" : "Not supported by this firmware", "") }
+        if hasToggle && !on && !isInert(page.id) { return ("Off", "") }
         if let p = page.permission, !allowed(p) { return ("Permission needed", "warn") }
         if !known { return ("No device", "") }
         if !hasToggle && page.id != "time" { return (linked ? "Send when you choose" : "Waiting for Pocket", "") }
@@ -146,7 +163,7 @@ struct DeviceState: Decodable {
         case "battery": return live("\(battery)%" + (charging ? ", charging" : ""))
         case "storage": return live(sd ? "\(sdFree.formatted()) GB free of \(sdTotal.formatted())" : "No card")
         case "firmware": return live(firmware)
-        case "update": return !fresh || !hasTelemetry ? "Unknown" : (update ? "0.10 available" : "Up to date")
+        case "update": return live == true ? "Updates over USB" : !fresh || !hasTelemetry ? "Unknown" : (update ? "0.10 available" : "Up to date")
         case "lock": return !fresh || !hasTelemetry ? "Unknown" : (locked ? "Locked" : "Unlocked")
         case "lastSync": return !known ? "Never" : (syncing ? "Syncing…" : lastSync)
         case "lastError": return outcome == "failed" ? "Action rejected by device" : (outcome == "expired" ? "Request expired" : "None")
@@ -159,8 +176,8 @@ struct DeviceState: Decodable {
         case "none": return "Not built in"
         case "never": return "Never"
         case "lockedPolicy": return "Always hidden"
-        case "appVersion": return "0.2"
-        case "dataKind": return telemetry == false ? "Live connection" : "Simulated"
+        case "appVersion": return "0.3"
+        case "dataKind": return live == true ? "Live connection" : "Simulated"
         default:
             if bind.hasPrefix("perm.") { return allowed(String(bind.dropFirst(5))) ? "Allowed" : "Not allowed" }
             return "—"

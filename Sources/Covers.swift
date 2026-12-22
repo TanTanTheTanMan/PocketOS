@@ -43,9 +43,11 @@ struct PlayView: View {
     @State private var typing = false
 
     private var hint: String {
+        if play.remote && play.screen == "private" { return "A private screen is open on Pocket." }
         if play.remote { return play.screen == "lock" ? "Locked. Unlock it on Pocket." : "Tap to use Pocket. Drag to spin." }
         if play.screen == "lock" { return "Any 6 digits work here. Don't use your real PIN." }
-        return model.state.conn == .unauth ? "Practice for now. Control arrives with a Pocket update." : "Pocket isn't connected. Look around."
+        if model.state.linked { return "Practice. To use the real one, turn on Phone control on Pocket: Connectivity, then Bluetooth." }
+        return model.state.conn == .unauth ? "Practice. Finish pairing to use the real one." : "Pocket isn't connected. Look around."
     }
 
     var body: some View {
@@ -54,39 +56,65 @@ struct PlayView: View {
                 if !play.remote { Text("Practice").font(.headline) }
                 HStack { Spacer(); CloseButton() }
             }
-            PocketModel(screen: play.screen, pins: play.pins, dimPrivate: play.remote, handsOn: true, onTap: tapped) { play.lock() }
+            PocketModel(screen: play.screen, pins: play.pins, dimPrivate: play.remote, handsOn: true, onTap: tapped) { press("lock") }
                 .padding(.horizontal, -16)
             Text(hint).font(.footnote).foregroundStyle(Color.quiet).multilineTextAlignment(.center).frame(minHeight: 36)
             HStack(spacing: 10) {
-                key("house", "Home") { report(play.home()) }
-                key("chevron.up", "Up") { scroll("Scrolled up") }
-                key("keyboard", "Type") { if play.screen == "lock" { scroll("") } else { typing = true } }
-                key("chevron.down", "Down") { scroll("Scrolled down") }
-                key("lock", "Lock") { play.lock() }
+                key("house", "Home") { press("home") }
+                key("chevron.up", "Up") { press("up") }
+                key("keyboard", "Type") { if play.screen == "lock" { report(play.remote ? "Unlock it on Pocket" : "Unlock it first") } else { typing = true } }
+                key("chevron.down", "Down") { press("down") }
+                key("lock", "Lock") { press("lock") }
             }
             .padding(.bottom, 8)
         }
         .padding(.horizontal, 16)
         .background { EllipticalGradient(colors: [Color(white: 0.23), Color(white: 0.09), .black], center: .init(x: 0.5, y: 0.44), endRadiusFraction: 0.6).ignoresSafeArea() }
         .onAppear { start() }
-        .onChange(of: model.state.linked) { start() }
+        .onChange(of: controls) { start() }
+        .onChange(of: model.state.screen) { if isReal { play.screen = model.state.screen ?? "off" } }
         .sheet(isPresented: $typing) {
             DraftSheet(draft: Draft(id: "type", title: "Type on Pocket", placeholder: "Text for the open field", button: "Send", done: "Typed"))
         }
     }
 
     private func start() {
-        play = PlayState(remote: model.state.linked)
-        if model.state.locked { play.lock() }
+        play = PlayState(remote: controls)
+        if isReal { play.screen = model.state.screen ?? "off" }
+        else if model.state.locked && model.demo { play.lock() }
+    }
+    private var controls: Bool { model.state.linked && model.state.control != false }
+    /// On the real device the picture follows what Pocket reports, not what was tapped.
+    private var isReal: Bool { controls && !model.demo }
+
+    private func press(_ key: String) {
+        if isReal {
+            if play.screen == "lock" { return report("Unlock it on Pocket") }
+            return model.send(.key, key)
+        }
+        switch key {
+        case "home": report(play.home())
+        case "lock": play.lock()
+        default: scroll(key == "up" ? "Scrolled up" : "Scrolled down")
+        }
+    }
+    private func open(_ name: String) {
+        if isReal {
+            var probe = play
+            if let refusal = probe.tap(name) { return report(refusal) }
+            return model.send(.open, name)
+        }
+        report(play.tap(name))
     }
     private func scroll(_ done: String) {
-        if play.screen == "lock" { report(play.remote ? "Unlock it on Pocket" : "Unlock it first") } else { model.finish(done) }
+        if play.screen == "lock" { report(play.remote ? "Unlock it on Pocket" : "Unlock it first") }
+        else if model.demo { model.finish(done) }
     }
     private func tapped(_ tap: PocketTap) {
         switch tap {
         case .screen(let p):
-            if let spot = PlayMap.shared.screens[play.screen]?.first(where: { $0.contains(p) }) { report(play.tap(spot.to)) }
-        case .homeKey: report(play.home())
+            if let spot = PlayMap.shared.screens[play.screen]?.first(where: { $0.contains(p) }) { open(spot.to) }
+        case .homeKey: press("home")
         case .body: break
         }
     }
@@ -106,17 +134,17 @@ struct ControlCenter: View {
     @State private var level = 0.45
 
     var body: some View {
-        let off = model.state.blockReason("link")
+        let off = model.state.controlBlock
         VStack {
             ZStack { Text("Control Center").font(.headline); HStack { Spacer(); CloseButton() } }
             Spacer()
             HStack(spacing: 26) {
                 backlight.disabled(!off.isEmpty)
                 VStack(spacing: 14) {
-                    toggleKey("cc.quiet", "moon", "Quiet")
+                    if model.demo { toggleKey("cc.quiet", "moon", "Quiet") }
                     key("lock", "Lock") { dismiss(); model.lockPocket() }
                     key("arrow.clockwise", "Refresh") { model.perform("refresh") }
-                    toggleKey("cc.find", "waveform", "Find")
+                    if model.demo { toggleKey("cc.find", "waveform", "Find") }
                 }
                 .disabled(!off.isEmpty)
             }
@@ -130,7 +158,7 @@ struct ControlCenter: View {
             Text(off).font(.footnote).foregroundStyle(Color.quiet)
         }
         .padding(.horizontal, 24).padding(.bottom, 24)
-        .onAppear { level = model.prefs["backlight"] as? Double ?? 0.45 }
+        .onAppear { level = model.state.light.map { Double($0) / 100 } ?? model.prefs["backlight"] as? Double ?? 0.45 }
     }
 
     private var backlight: some View {
@@ -142,11 +170,11 @@ struct ControlCenter: View {
             }
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { level = min(1, max(0, 1 - $0.location.y / g.size.height)) }
-                .onEnded { _ in model.set("backlight", level) })
+                .onEnded { _ in model.setLight(level) })
         }
         .frame(width: 104, height: 306).clipShape(RoundedRectangle(cornerRadius: 34))
         .accessibilityElement().accessibilityLabel("Backlight").accessibilityValue(level.formatted(.percent.precision(.fractionLength(0))))
-        .accessibilityAdjustableAction { level = min(1, max(0, level + ($0 == .increment ? 0.1 : -0.1))); model.set("backlight", level) }
+        .accessibilityAdjustableAction { level = min(1, max(0, level + ($0 == .increment ? 0.1 : -0.1))); model.setLight(level) }
     }
     private func toggleKey(_ pref: String, _ icon: String, _ title: String) -> some View {
         key(icon, title, on: model.flag(pref)) { model.set(pref, !model.flag(pref)) }
@@ -169,7 +197,8 @@ struct PairView: View {
     @State private var turn = false
 
     var body: some View {
-        let done = model.state.conn == .connected || model.state.conn == .unauth
+        let done = model.state.conn == .connected
+        let needsCode = !model.demo && model.state.conn == .unauth
         VStack(spacing: 14) {
             HStack { Spacer(); CloseButton() }
             Spacer()
@@ -180,9 +209,16 @@ struct PairView: View {
                 PocketModel(screen: done ? "home" : "off").frame(width: 260, height: 260)
             }
             .frame(width: 320, height: 320)
-            Text(done ? "Connected" : "Looking for Pocket").font(.title2.weight(.semibold))
-            Text(done ? (model.demo ? "Demo pairing" : "Your Pocket is ready.") : "Keep it on and nearby. Tap Pair if your iPhone asks.")
+            Text(done ? "Connected" : needsCode ? "Pair with a code" : "Looking for Pocket").font(.title2.weight(.semibold))
+            Text(done ? (model.demo ? "Demo pairing" : "Your Pocket is ready.")
+                 : needsCode ? "On Pocket, open Connectivity, then Bluetooth, and leave that screen open. Then tap Show code and check that both screens match."
+                 : "Keep it on and nearby.")
                 .font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
+            if needsCode {
+                Button("Show code") { model.finishPairing() }.buttonStyle(PrimaryStyle())
+                Text("No code? In iOS Settings, open Bluetooth, tap the i next to PocketOS, choose Forget This Device, then come back here.")
+                    .font(.footnote).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
+            }
             Spacer()
         }
         .padding(.horizontal, 24)
@@ -208,7 +244,7 @@ struct DraftSheet: View {
             TextField(draft.placeholder, text: $text, axis: .vertical).lineLimit(4...8).focused($focused)
                 .padding(14).background(Color.card, in: RoundedRectangle(cornerRadius: 16))
                 .onChange(of: text) { _, new in if new.count > 1000 { text = String(new.prefix(1000)) } }
-            Button(draft.button) { dismiss(); model.finish(draft.done) }.buttonStyle(PrimaryStyle())
+            Button(draft.button) { dismiss(); model.submit(draft, text) }.buttonStyle(PrimaryStyle())
                 .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel") { dismiss() }.buttonStyle(PrimaryStyle(soft: true))
         }

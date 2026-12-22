@@ -60,7 +60,7 @@ struct HomeView: View {
     private var warnings: [(String, String)] {
         let s = model.state
         if s.telemetry == false {
-            return s.conn == .unauth ? [("Time and alerts work now. The rest needs a Pocket update.", "")] : []
+            return []
         }
         var w: [(String, String)] = []
         if s.conn == .unauth { w.append(("Finish authorizing Pocket to use it here.", "bad")) }
@@ -68,7 +68,7 @@ struct HomeView: View {
         if s.battery <= 15 && !s.charging { w.append(("Battery is low. Charge Pocket soon.", "bad")) }
         if s.sd && s.sdFree < 1 { w.append(("The memory card is almost full.", "warn")) }
         if s.update && s.fresh { w.append(("A firmware update is available.", "warn")) }
-        if !s.allowed("ancs") { w.append(("Turn on notification access in Settings.", "warn")) }
+        if !s.allowed("ancs") { w.append(("Pocket can't see your alerts. Open Sync, then Notifications.", "warn")) }
         return w
     }
 
@@ -79,6 +79,10 @@ struct HomeView: View {
                 hero(s)
                 if s.known {
                     ForEach(warnings, id: \.0) { AlertRow(text: $0.0, tone: $0.1) }
+                    if s.live == true, s.conn == .unauth {
+                        AlertRow(text: "Alerts and time work. Pair with a code to use everything else.", tone: "warn")
+                        Button("Finish pairing") { model.cover = .pair }.buttonStyle(PrimaryStyle())
+                    }
                     SectionTitle(text: "Send to Pocket")
                     quickCards(s)
                     SectionTitle(text: "Stats")
@@ -133,7 +137,7 @@ struct HomeView: View {
         let off = s.blockReason("link")
         let cards: [(icon: String, title: String, sub: String, cta: String, action: String, ok: Bool)] = [
             ("square.and.pencil", "Note", "Jot it down", "Write", "sendNote", true),
-            ("doc", "Document", s.sd ? "For the reader" : "No memory card", "Choose", "sendDocument", s.sd),
+            ("doc", "Document", s.live == true ? "Not available yet" : s.sd ? "For the reader" : "No memory card", "Choose", "sendDocument", s.sd && s.live != true),
             ("link", "Link", "Save for later", "Paste", "sendLink", true),
         ]
         return ScrollView(.horizontal) {
@@ -243,9 +247,11 @@ struct SyncView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        if let row, !blocked {
+                        if let row, !blocked, !model.state.isInert(page.id) {
                             Toggle("", isOn: model.toggle(row)).toggleStyle(MonoToggle()).frame(width: 64)
                                 .disabled(model.state.isUnsupported(page.id)).accessibilityLabel(page.title)
+                        } else if blocked, row?.needs == "ancs" {
+                            NavigationLink("Allow") { PageView(page: page) }.buttonStyle(PillStyle())
                         } else if blocked {
                             Button("Allow") { model.perform("openSettings") }.buttonStyle(PillStyle())
                         } else {
@@ -276,17 +282,18 @@ struct ActionsView: View {
                 Player()
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
                     ForEach(model.catalog.actions.filter { !["nowPlaying", "playPause"].contains($0.id) }) { a in
+                        let off = a.id == "refresh" ? model.state.controlBlock : model.state.blockReason("link", item: a.id)
                         Button { model.perform(a.id) } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Image(systemName: a.icon).font(.callout).foregroundStyle(why.isEmpty ? .white : Color.faint)
-                                    .frame(width: 38, height: 38).background(why.isEmpty ? Color.swatch : Color(white: 0.14), in: Circle())
+                                Image(systemName: a.icon).font(.callout).foregroundStyle(off.isEmpty ? .white : Color.faint)
+                                    .frame(width: 38, height: 38).background(off.isEmpty ? Color.swatch : Color(white: 0.14), in: Circle())
                                 Spacer(minLength: 20)
                                 Text(a.title).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                                Text(a.confirm == "iphone" ? "Asks first" : "Instant").font(.footnote).foregroundStyle(Color.quiet)
+                                Text(why.isEmpty && !off.isEmpty ? off : a.confirm == "iphone" ? "Asks first" : "Instant").font(.footnote).foregroundStyle(Color.quiet)
                             }
                             .outlined()
                         }
-                        .buttonStyle(.plain).disabled(!why.isEmpty)
+                        .buttonStyle(.plain).disabled(!off.isEmpty)
                     }
                 }
                 if !why.isEmpty { AlertRow(text: why, tone: "") }
@@ -427,7 +434,12 @@ struct PageView: View {
                     StatusPill(text: status.text, tone: status.tone).padding(.top, 6)
                 }
                 if let p = page.permission, !model.state.allowed(p) {
-                    Button("Allow access") { model.perform("openSettings") }.buttonStyle(PrimaryStyle()).padding(.top, 6)
+                    if p == "ancs" {
+                        // iOS keeps this switch with the Bluetooth device, and apps cannot link to it.
+                        AlertRow(text: "In iOS Settings, open Bluetooth, tap the i next to PocketOS, then turn on Share System Notifications.", tone: "warn").padding(.top, 6)
+                    } else {
+                        Button("Allow access") { model.perform("openSettings") }.buttonStyle(PrimaryStyle()).padding(.top, 6)
+                    }
                 }
             }
         }
@@ -469,6 +481,7 @@ struct PageBody<Header: View>: View {
         ScrollView {
             VStack(spacing: 10) {
                 header
+                if model.state.isInert(pageID) { AlertRow(text: "These options can't change Pocket yet.", tone: "") }
                 ForEach(sections.indices, id: \.self) { i in
                     SectionTitle(text: sections[i].header)
                     VStack(spacing: 0) {
@@ -498,13 +511,13 @@ struct PageBody<Header: View>: View {
                 .accessibilityElement(children: .combine)
         case "toggle":
             Toggle(row.label, isOn: model.toggle(row)).toggleStyle(MonoToggle())
-                .disabled(model.state.isUnsupported(pageID) || (row.needs.map { !model.state.allowed($0) } ?? false))
+                .disabled(model.state.isInert(pageID) || model.state.isUnsupported(pageID) || (row.needs.map { !model.state.allowed($0) } ?? false))
         case "choice":
             HStack {
                 Text(row.label)
                 Spacer()
                 Picker(row.label, selection: model.choice(row)) { ForEach(row.options ?? [], id: \.self) { Text($0).tag($0) } }
-                    .labelsHidden().tint(Color.quiet)
+                    .labelsHidden().tint(Color.quiet).disabled(model.state.isInert(pageID))
             }
         case "link":
             if let app = model.catalog.apps.first(where: { "app:\($0.id)" == row.to }) {

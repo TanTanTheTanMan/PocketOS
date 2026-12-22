@@ -1,19 +1,28 @@
 import CoreBluetooth
 import Foundation
 
-/// Holds a standing connection to PocketOS and asks iOS for ANCS access. It reads and writes no data.
-/// A Bluetooth bond identifies the device; it never authorizes commands.
+/// Holds a standing connection to PocketOS, asks iOS for ANCS access, and runs the PocketLink channel.
+/// A plain Bluetooth bond only identifies the device (.unauth). Pocket opens the channel (.connected)
+/// after the two screens were paired by comparing a code, and enforces every permission itself.
 final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     static let name = "PocketOS-T5S3"
     static let service = CBUUID(string: "504B4554-4F53-424C-4531-000000000001")
+    static let rxID = CBUUID(string: "504B4554-4F53-424C-4531-000000000004")
+    static let txID = CBUUID(string: "504B4554-4F53-424C-4531-000000000005")
     private static let key = "peripheral"
 
     private(set) var conn = Conn.unpaired { didSet { onChange?() } }
     private(set) var ancsAllowed = false { didSet { onChange?() } }
     private(set) var rssi: Int? { didSet { if rssi != oldValue { onChange?() } } }
+    private(set) var status: PocketStatus? { didSet { if status != oldValue { onChange?() } } }
     var onChange: (() -> Void)?
+
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
+    private var rx: CBCharacteristic?, tx: CBCharacteristic?
+    private var request = UInt8.random(in: 0...255)
+    private var waiting: [UInt8: (Reply) -> Void] = [:]
+    private var emptyReads = 0
 
     override init() {
         super.init()
@@ -25,14 +34,77 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         UserDefaults.standard.string(forKey: Self.key).flatMap(UUID.init(uuidString:))
     }
 
-    func forget() {
-        UserDefaults.standard.removeObject(forKey: Self.key)
-        central.stopScan()
-        let old = peripheral
-        peripheral = nil
-        if let old { central.cancelPeripheralConnection(old) }
-        ancsAllowed = false
-        conn = .unpaired
+    // MARK: Channel
+
+    /// Reading a protected value makes iOS start pairing when it is needed.
+    func openChannel() {
+        guard let p = peripheral, p.state == .connected else { return }
+        if let tx { p.readValue(for: tx) } else { p.discoverServices([Self.service]) }
+    }
+
+    func send(_ type: Message, _ payload: Data = Data(), done: @escaping (Reply) -> Void) {
+        guard conn == .connected, peripheral != nil, rx != nil else { return done(.noAnswer) }
+        request &+= 1
+        let id = request
+        waiting[id] = done
+        write(type, payload, id)
+        // One resend with the same number: Pocket answers it without running it twice.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            if self?.waiting[id] != nil { self?.write(type, payload, id) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            self?.waiting.removeValue(forKey: id)?(.noAnswer)
+        }
+    }
+    private func write(_ type: Message, _ payload: Data, _ id: UInt8) {
+        guard let p = peripheral, let rx else { return }
+        for f in Channel.frames(type, request: id, payload: payload, limit: p.maximumWriteValueLength(for: .withoutResponse)) {
+            p.writeValue(f, for: rx, type: .withResponse)
+        }
+    }
+
+    private func closeChannel() {
+        rx = nil
+        tx = nil
+        status = nil
+        emptyReads = 0
+        let open = waiting
+        waiting = [:]
+        for done in open.values { done(.noAnswer) }
+    }
+
+    func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
+        guard let s = p.services?.first(where: { $0.uuid == Self.service }) else { return }
+        p.discoverCharacteristics([Self.rxID, Self.txID], for: s)
+    }
+    func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        rx = service.characteristics?.first { $0.uuid == Self.rxID }
+        tx = service.characteristics?.first { $0.uuid == Self.txID }
+        if let tx { p.readValue(for: tx) }
+    }
+    func peripheral(_ p: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
+        closeChannel()
+        if conn == .connected { conn = .unauth }
+        p.discoverServices([Self.service])
+    }
+    func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
+        guard c.uuid == Self.txID, error == nil, let data = c.value else { return }
+        if data.isEmpty {
+            // Pocket fills this in within a second of trusting the link.
+            emptyReads += 1
+            if emptyReads < 6 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.openChannel() } }
+            return
+        }
+        if let s = PocketStatus(data) {
+            status = s
+            if conn != .connected {
+                conn = .connected
+                p.setNotifyValue(true, for: c)
+                send(.hello) { _ in }
+            }
+        } else if data.count >= 6, data[data.startIndex + 1] == Channel.result {
+            waiting.removeValue(forKey: data[data.startIndex + 2])?(Reply(rawValue: data[data.startIndex + 5]) ?? .malformed)
+        }
     }
 
     func readSignal() { if let p = peripheral, p.state == .connected { p.readRSSI() } }
@@ -41,9 +113,24 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         if error == nil, RSSI.intValue != 127 { rssi = RSSI.intValue }
     }
 
+    // MARK: Connection
+
+    func forget() {
+        UserDefaults.standard.removeObject(forKey: Self.key)
+        central.stopScan()
+        let old = peripheral
+        peripheral = nil
+        if let old { central.cancelPeripheralConnection(old) }
+        closeChannel()
+        ancsAllowed = false
+        rssi = nil
+        conn = .unpaired
+    }
+
     /// Scans only when the user asks to pair.
     func pair() {
         guard central.state == .poweredOn else { return }
+        if peripheral?.state == .connected { return openChannel() }
         if let p = central.retrieveConnectedPeripherals(withServices: [Self.service]).first { return connect(p) }
         conn = .connecting
         central.scanForPeripherals(withServices: nil)
@@ -70,7 +157,9 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        if central.state == .poweredOn { resume() } else { conn = savedID == nil ? .unpaired : .disconnected }
+        if central.state == .poweredOn { resume(); return }
+        closeChannel()
+        conn = savedID == nil ? .unpaired : .disconnected
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover p: CBPeripheral,
@@ -82,7 +171,9 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
         UserDefaults.standard.set(p.identifier.uuidString, forKey: Self.key)
         ancsAllowed = p.ancsAuthorized
+        closeChannel()
         conn = .unauth
+        p.discoverServices([Self.service])
     }
 
     func centralManager(_ central: CBCentralManager, didUpdateANCSAuthorizationFor p: CBPeripheral) {
@@ -92,6 +183,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         guard p == peripheral else { return }
         rssi = nil
+        closeChannel()
         connect(p)
         conn = .reconnecting
     }

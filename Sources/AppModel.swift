@@ -39,16 +39,67 @@ final class AppModel: ObservableObject {
 
     private func refresh() {
         if demo { state = mock.state(active); return }
-        // Real hardware: only the Bluetooth link, its signal and the ANCS permission are known today.
         var real = DeviceState()
         real.conn = link?.conn ?? .unpaired
         real.rssi = link?.rssi
         real.perms = ["ancs": link?.ancsAllowed ?? false]
-        real.telemetry = false
-        real.lastSync = "Not reported"
+        real.live = true
+        if let s = link?.status, real.conn == .connected {
+            real.battery = s.battery
+            real.charging = s.charging
+            real.locked = s.locked
+            real.sd = s.sd
+            real.sdFree = (Double(s.sdFreeMB) / 1024 * 10).rounded() / 10
+            real.sdTotal = (Double(s.sdTotalMB) / 1024).rounded()
+            real.firmware = s.firmware
+            real.control = s.control
+            real.screen = s.screen
+            real.light = s.lightOn ? s.light : 0
+            real.lastSync = "Live"
+        } else {
+            real.telemetry = false
+            real.lastSync = "Not reported"
+        }
         state = real
     }
     func readSignal() { if !demo { link?.readSignal() } }
+
+    // MARK: Real device
+
+    /// Sends to Pocket and reports what Pocket answered, never what we hoped.
+    func send(_ type: Message, _ text: String = "", done: String? = nil) {
+        send(type, Channel.utf8(text), done: done)
+    }
+    func send(_ type: Message, _ payload: Data, done: String? = nil) {
+        guard let link else { return }
+        link.send(type, payload) { [weak self] reply in
+            guard let self else { return }
+            switch reply {
+            case .ok: if let done { self.toast = Toast(text: done, tone: "ok") }
+            case .locked: self.toast = Toast(text: "Unlock Pocket first", tone: "warn")
+            case .rejected:
+                let note = type == .note || type == .url
+                self.toast = Toast(text: note ? "Pocket's note list is full. Dismiss some there."
+                    : self.state.control == false ? "Turn on Phone control on Pocket" : "Pocket can't do that right now", tone: "warn")
+            case .noAnswer: self.toast = Toast(text: "Pocket didn't answer", tone: "bad")
+            default: self.toast = Toast(text: "Pocket didn't understand that", tone: "bad")
+            }
+        }
+    }
+    func submit(_ draft: Draft, _ text: String) {
+        if demo { finish(draft.done); return }
+        switch draft.id {
+        case "note": send(.note, text, done: draft.done)
+        case "link": send(.url, text, done: draft.done)
+        case "type": send(.text, Channel.utf8(text, limit: 200), done: draft.done)
+        default: finish(draft.done)
+        }
+    }
+    func setLight(_ level: Double) {
+        if demo { set("backlight", level); return }
+        send(.light, Data([UInt8((min(1, max(0, level)) * 100).rounded())]))
+    }
+    func finishPairing() { link?.openChannel() }
 
     // MARK: Preferences
 
@@ -84,9 +135,9 @@ final class AppModel: ObservableObject {
 
     // MARK: Actions
 
-    /// Nothing here reaches hardware yet, and the text must never suggest it did.
+    /// Demo result, or an honest no for features Pocket does not have yet.
     func finish(_ done: String) {
-        guard demo else { toast = Toast(text: "Needs a Pocket update", tone: "warn"); return }
+        guard demo else { toast = Toast(text: "Not available yet", tone: "warn"); return }
         switch state.outcome {
         case "failed": toast = Toast(text: "That didn't go through", tone: "bad")
         case "expired": toast = Toast(text: "That timed out. Nothing changed.", tone: "warn")
@@ -119,9 +170,9 @@ final class AppModel: ObservableObject {
             if !state.sd { toast = Toast(text: "Pocket has no memory card", tone: "bad") }
             else if state.sdFree < 1 { toast = Toast(text: "Not enough space on Pocket", tone: "bad") }
             else { finish("Document sent") }
-        case "syncNow": finish("Synced")
+        case "syncNow": demo ? finish("Synced") : send(.hello, done: "Up to date")
         case "locate": finish("Playing a sound")
-        case "refresh": finish("Pocket refreshed")
+        case "refresh": demo ? finish("Pocket refreshed") : send(.key, "refresh", done: "Pocket refreshed")
         case "shortcut": finish("Shortcut opened")
         case "media": finish("Sent to Music")
         case "reviewUpdate": toast = Toast(text: "Updates install from your computer", tone: "")
@@ -130,6 +181,7 @@ final class AppModel: ObservableObject {
     }
 
     func lockPocket() {
+        if !demo { send(.key, "lock", done: "Pocket locked"); return }
         finish("Pocket locked")
         if demo, state.outcome == "ok" { active = active.subtracting(["unlocked"]).union(["locked"]) }
     }
