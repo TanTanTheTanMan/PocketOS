@@ -27,7 +27,7 @@ struct RootView: View {
         .sheet(item: $model.draft) { DraftSheet(draft: $0) }
         .sheet(isPresented: $model.slackSheet) { SlackSheet() }
         .modifier(ToastLayer())
-        .onAppear { tab = startTab; if model.demo { model.cover = Cover(rawValue: startCover) } }
+        .onAppear { tab = startTab; if model.demo { model.cover = Cover(rawValue: startCover) } else { CoverArt.askForMusic() } }
     }
 }
 

@@ -17,6 +17,7 @@ targets:
         NSLocationWhenInUseUsageDescription: Gets the forecast for your area and sends it to Pocket.
         NSCalendarsFullAccessUsageDescription: Shows your next events on Pocket.
         NSRemindersFullAccessUsageDescription: Shows your open reminders on Pocket.
+        NSAppleMusicUsageDescription: Shows the cover of the song you play in Apple Music on Pocket.
         NSBluetoothAlwaysUsageDescription: Keeps your PocketOS device connected.
         UIBackgroundModes: [bluetooth-central]
     settings:

@@ -124,7 +124,15 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(CoverArt.best(songs, title: "Blue", artist: "Cafe Band", album: "Fixture")?.artworkUrl100, "Fixture")
         XCTAssertEqual(CoverArt.best(songs, title: "Blue", artist: "Cafe Band", album: "")?.artworkUrl100, "Greatest Hits")
         XCTAssertNil(CoverArt.best(songs, title: "Blue", artist: "Nobody", album: "Fixture"))
-        XCTAssertNil(CoverArt.search(title: "Podcast", artist: "", album: ""))
+        // An album named after its artist must not match every song that features them.
+        let guest = [song("Other", "Someone & Cafe Band", "Other (feat. Cafe Band) - Single"), song("Tribute", "Cafe Band", "A Tribute to Cafe Band")]
+        XCTAssertNil(CoverArt.best(guest, title: "Blue", artist: "Cafe Band", album: "Cafe Band"))
+        XCTAssertEqual(CoverArt.best(guest + [song("", "Cafe Band", "Cafe Band")], title: "Blue", artist: "Cafe Band", album: "Cafe Band")?.artworkUrl100, "Cafe Band")
+        XCTAssertNil(CoverArt.best(songs, title: "Blue", artist: "Cafe Band", album: "Not Listed"), "no cover beats a wrong one")
+        // The way Spotify writes them.
+        XCTAssertEqual(CoverArt.core("Blue (feat. Someone) - Remastered 2011"), "Blue")
+        XCTAssertEqual(CoverArt.core("(Untitled)"), "(Untitled)")
+        XCTAssertEqual(CoverArt.best(songs, title: "Blue - 2011 Remaster", artist: "Other Singer, Cafe Band", album: "Fixture (Deluxe)")?.artworkUrl100, "Fixture")
     }
     func testCoverPixels() throws {
         let format = UIGraphicsImageRendererFormat()
