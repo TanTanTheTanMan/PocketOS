@@ -173,7 +173,9 @@ final class SlackRelay {
 struct SlackSheet: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    @State private var token = "", link = "", problem = ""
+    @State private var token = ""
+    @State private var link = ""
+    @State private var problem = ""
     @State private var busy = false
 
     var body: some View {
