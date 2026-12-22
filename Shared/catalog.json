@@ -387,7 +387,7 @@
    "icon": "bubble.left.and.bubble.right",
    "status": "awaiting",
    "confirm": "iphone",
-   "note": "Type on Pocket and it goes to your dot in Slack. Replies come back to Pocket."
+   "note": "Chat with your dot from Pocket."
   },
   {
    "id": "draft",

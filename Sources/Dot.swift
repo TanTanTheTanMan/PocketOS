@@ -180,14 +180,11 @@ struct SlackSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Dot through Slack").font(.title3.weight(.semibold))
-            Text(model.slackReady ? "Connected. Messages from Pocket go straight to your dot, as you."
-                 : "Messages from Pocket will go straight to your dot, as you, without asking here first.")
-                .font(.subheadline).foregroundStyle(.secondary)
+            Text(model.slackReady ? "Dot connected" : "Connect your dot").font(.title3.weight(.semibold))
             if !model.slackReady {
-                SecureField("User OAuth Token (xoxp-...)", text: $token)
+                SecureField("Slack token (xoxp-...)", text: $token)
                     .padding(14).background(Color.card, in: RoundedRectangle(cornerRadius: 16))
-                TextField("Link to your dot's direct message", text: $link)
+                TextField("Slack link to your dot's chat", text: $link)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .padding(14).background(Color.card, in: RoundedRectangle(cornerRadius: 16))
                 if !problem.isEmpty { Text(problem).font(.footnote).foregroundStyle(.orange) }
@@ -200,7 +197,7 @@ struct SlackSheet: View {
                     }
                 }.buttonStyle(PrimaryStyle()).disabled(busy || token.isEmpty || link.isEmpty)
             } else {
-                Button("Disconnect Slack") { model.disconnectSlack(); dismiss() }.buttonStyle(PrimaryStyle())
+                Button("Disconnect") { model.disconnectSlack(); dismiss() }.buttonStyle(PrimaryStyle())
             }
             Button("Close") { dismiss() }.buttonStyle(PrimaryStyle(soft: true))
         }

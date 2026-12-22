@@ -126,14 +126,14 @@ final class AppModel: ObservableObject {
     /// What went wrong, or nil.
     func connectSlack(token: String, link: String) async -> String? {
         do { try await slack.connect(token: token, link: link) } catch { return (error as? SlackRelay.Failure)?.text ?? "That didn't work" }
-        await MainActor.run { toast = Toast(text: "Slack connected", tone: "ok"); objectWillChange.send() }
+        await MainActor.run { toast = Toast(text: "Dot connected", tone: "ok"); objectWillChange.send() }
         return nil
     }
     func disconnectSlack() {
         slack.forget()
         repliesSent = []
         objectWillChange.send()
-        toast = Toast(text: "Slack disconnected", tone: "ok")
+        toast = Toast(text: "Dot disconnected", tone: "ok")
     }
 
     /// Off until you connect Slack here. After that, sending on Pocket is the confirmation.
