@@ -109,13 +109,14 @@ final class SlackRelay {
     func post(_ text: String) async throws {
         guard let a = account else { throw Failure(text: "Slack isn't connected") }
         struct Posted: Decodable { let ts: String }
-        // A dot only answers when it is mentioned, and Slack only takes a mention by user ID.
-        if dotID == nil {
+        // A dot only answers when it is mentioned. A mention code typed in the app wins over the ID found in the chat.
+        let typed = Self.mentionID(in: UserDefaults.standard.string(forKey: Self.mentionKey) ?? "")
+        if typed == nil, dotID == nil {
             let recent: Messages = try await call("conversations.history", ["channel": a.channel, "limit": "15"], token: a.token)
             dotID = Self.other(in: recent.messages, me: a.me)
         }
-        guard let dotID else { throw Failure(text: "Get one answer from your dot in Slack first") }
-        let _: Posted = try await call("chat.postMessage", ["channel": a.channel, "text": "<@\(dotID)> " + Self.escape(text)], token: a.token)
+        guard let id = typed ?? dotID else { throw Failure(text: "Get one answer from your dot in Slack first") }
+        let _: Posted = try await call("chat.postMessage", ["channel": a.channel, "text": "<@\(id)> " + Self.escape(text)], token: a.token)
     }
 
     /// The dot's latest answers from the past day, in the conversation and in threads under it. Oldest first.
@@ -149,6 +150,13 @@ final class SlackRelay {
     /// A direct message has two people, so whoever is not you is the dot.
     static func other(in messages: [SlackMessage], me: String) -> String? {
         messages.lazy.flatMap { [$0.user].compactMap { $0 } + ($0.reply_users ?? []) }.first { $0 != me && $0 != "USLACKBOT" }
+    }
+
+    static let mentionKey = "dotMention"
+
+    /// Takes <@B0123456789> or just the ID.
+    static func mentionID(in code: String) -> String? {
+        code.range(of: "\\b[UWB][A-Z0-9]{8,}\\b", options: .regularExpression).map { String(code[$0]) }
     }
 
     static func directMessage(in link: String) -> String? {
@@ -199,6 +207,7 @@ final class SlackRelay {
 struct SlackSheet: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(SlackRelay.mentionKey) private var mention = ""
     @State private var token = ""
     @State private var link = ""
     @State private var problem = ""
@@ -207,6 +216,12 @@ struct SlackSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(model.slackReady ? "Dot connected" : "Connect your dot").font(.title3.weight(.semibold))
+            TextField("Mention code (<@...>)", text: $mention)
+                .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                .padding(14).background(Color.card, in: RoundedRectangle(cornerRadius: 16))
+            if !mention.isEmpty, SlackRelay.mentionID(in: mention) == nil {
+                Text("That isn't a mention code").font(.footnote).foregroundStyle(.orange)
+            }
             if !model.slackReady {
                 SecureField("Slack token (xoxp-...)", text: $token)
                     .padding(14).background(Color.card, in: RoundedRectangle(cornerRadius: 16))
