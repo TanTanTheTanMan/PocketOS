@@ -118,6 +118,31 @@ final class ModelTests: XCTestCase {
         XCTAssertNil(parts.add(Data([1, 0x84, 9, 0, 1]) + Data("Dot\n".utf8)), "no text")
         XCTAssertNil(parts.add(Data([1, 0x84])))
     }
+    func testCoverPicksTheRightAlbum() {
+        func song(_ t: String, _ a: String, _ c: String) -> CoverArt.Song { CoverArt.Song(trackName: t, artistName: a, collectionName: c, artworkUrl100: c) }
+        let songs = [song("Blue", "Someone Else", "Fixture"), song("Blue", "Caf\u{E9} Band", "Greatest Hits"), song("Blue (Live)", "Cafe Band", "Fixture")]
+        XCTAssertEqual(CoverArt.best(songs, title: "Blue", artist: "Cafe Band", album: "Fixture")?.artworkUrl100, "Fixture")
+        XCTAssertEqual(CoverArt.best(songs, title: "Blue", artist: "Cafe Band", album: "")?.artworkUrl100, "Greatest Hits")
+        XCTAssertNil(CoverArt.best(songs, title: "Blue", artist: "Nobody", album: "Fixture"))
+        XCTAssertNil(CoverArt.search(title: "Podcast", artist: "", album: ""))
+    }
+    func testCoverPixels() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 640, height: 640), format: format).image { c in
+            UIColor.black.setFill(); c.fill(CGRect(x: 0, y: 0, width: 640, height: 320))
+            UIColor.white.setFill(); c.fill(CGRect(x: 0, y: 320, width: 640, height: 320))
+        }
+        let pixels = try XCTUnwrap(CoverArt.pack(XCTUnwrap(image.cgImage)))
+        XCTAssertEqual(pixels.count, 51200)
+        XCTAssertEqual(pixels[0], 0x00)
+        XCTAssertEqual(pixels[51199], 0xFF)
+        let pieces = CoverArt.pieces(pixels, id: 9)
+        XCTAssertEqual(pieces.count, 54)
+        XCTAssertEqual([UInt8](pieces[53].prefix(2)), [9, 53])
+        XCTAssertEqual(pieces[53].count, 322)
+        XCTAssertLessThanOrEqual(pieces[0].count, Channel.maxText)
+    }
     func testAgendaMessage() {
         let now = Date(timeIntervalSince1970: 1797904800)
         let items = [AgendaSync.Item(reminder: false, day: 20809, start: 540, end: 570, title: "Caf\u{E9} \u{1F4E6}\nwith Ana"),

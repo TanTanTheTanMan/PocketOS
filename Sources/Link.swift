@@ -18,7 +18,9 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     var onChange: (() -> Void)?
     var onAsk: ((Message) -> Void)?   // Pocket wants fresh data
     var onDot: ((DotMessage) -> Void)?
+    var onCover: ((UInt8, String) -> Void)?   // Pocket wants the cover of this track
     private var dotParts = DotParts()
+    private var coverParts = Parts(Channel.coverWanted)
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -107,6 +109,8 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             }
         } else if data.count >= 6, data[data.startIndex + 1] == Channel.dot {
             if let m = dotParts.add(data) { onDot?(m) }
+        } else if data.count >= 6, data[data.startIndex + 1] == Channel.coverWanted {
+            if let m = coverParts.add(data) { onCover?(m.id, m.text) }
         } else if data.count >= 6, data[data.startIndex + 1] == Channel.ask {
             if let what = Message(rawValue: data[data.startIndex + 5]) { onAsk?(what) }
         } else if data.count >= 6, data[data.startIndex + 1] == Channel.result {

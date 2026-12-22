@@ -9,21 +9,32 @@ struct DotMessage: Equatable {
     let name: String, text: String
 }
 
-/// Joins the parts of a message from Pocket: version, type, id, part, count, text. The first line is the dot's name.
-struct DotParts {
+/// Joins the parts of a message from Pocket: version, type, id, part, count, text.
+struct Parts {
+    let type: UInt8
+    init(_ type: UInt8) { self.type = type }
     private var id: UInt8 = 0, next: UInt8 = 0
     private var data = Data()
 
-    mutating func add(_ frame: Data) -> DotMessage? {
+    mutating func add(_ frame: Data) -> (id: UInt8, text: String)? {
         let f = [UInt8](frame)
-        guard f.count > 5, f[0] == Channel.version, f[1] == Channel.dot, f[4] > 0, f[3] < f[4] else { return nil }
+        guard f.count > 5, f[0] == Channel.version, f[1] == type, f[4] > 0, f[3] < f[4] else { return nil }
         if f[3] == 0 { id = f[2]; next = 0; data = Data() }
         guard f[2] == id, f[3] == next, data.count + f.count - 5 <= Channel.maxText else { next = 255; return nil }
         data.append(contentsOf: f[5...])
         next += 1
         guard next == f[4] else { return nil }
         next = 255
-        let text = String(decoding: data, as: UTF8.self)
+        return (id, String(decoding: data, as: UTF8.self))
+    }
+}
+
+/// The first line is the dot's name.
+struct DotParts {
+    private var parts = Parts(Channel.dot)
+
+    mutating func add(_ frame: Data) -> DotMessage? {
+        guard let (id, text) = parts.add(frame) else { return nil }
         guard let cut = text.firstIndex(of: "\n") else { return nil }
         let body = String(text[text.index(after: cut)...])
         return body.isEmpty ? nil : DotMessage(id: id, name: String(text[..<cut].prefix(24)), text: body)

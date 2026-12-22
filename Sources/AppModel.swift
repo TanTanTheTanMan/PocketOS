@@ -42,6 +42,7 @@ final class AppModel: ObservableObject {
     private var repliesBusy = false
     private var repliesSent: [DotReply] = []
     @Published var slackSheet = false
+    private var coverID: UInt8?
 
     init(link: Link? = Link()) {
         self.link = link
@@ -51,6 +52,7 @@ final class AppModel: ObservableObject {
             if what == .agenda { self?.syncAgenda() }
             if what == .dotReply { self?.syncReplies() }
         }
+        link?.onCover = { [weak self] in self?.sendCover($0, track: $1) }
         link?.onDot = { [weak self] in self?.relay($0) }
         agenda.onChange = { [weak self] in self?.refresh(); self?.syncAgenda() }
         weather.onChange = { [weak self] in self?.refresh(); self?.syncWeather() }
@@ -169,6 +171,27 @@ final class AppModel: ObservableObject {
                 }
                 guard reply == .ok else { return }
                 repliesSent = (repliesSent + [r]).suffix(30)
+            }
+        }
+    }
+
+    // MARK: Album cover
+
+    /// Pocket asks while Now Playing is open there.
+    private func sendCover(_ id: UInt8, track: String) {
+        coverID = id
+        let time = UIApplication.shared.beginBackgroundTask()
+        Task { @MainActor in
+            defer { UIApplication.shared.endBackgroundTask(time) }
+            let pieces: [Data]
+            do { pieces = try await CoverArt.find(track).map { CoverArt.pieces($0, id: id) } ?? [Data([id])] }
+            catch { return }  // no internet: Pocket asks again
+            for piece in pieces where coverID == id {
+                let reply = await withCheckedContinuation { (c: CheckedContinuation<Reply, Never>) in
+                    guard let link else { return c.resume(returning: .noAnswer) }
+                    link.send(.cover, piece) { c.resume(returning: $0) }
+                }
+                guard reply == .ok else { return }
             }
         }
     }
