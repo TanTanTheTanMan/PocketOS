@@ -116,7 +116,7 @@ final class SlackRelay {
             dotID = Self.other(in: recent.messages, me: a.me)
         }
         guard let id = typed ?? dotID else { throw Failure(text: "Get one answer from your dot in Slack first") }
-        let _: Posted = try await call("chat.postMessage", ["channel": a.channel, "text": "<@\(id)> " + Self.escape(text)], token: a.token)
+        let _: Posted = try await call("chat.postMessage", ["channel": a.channel, "text": Self.mention(id) + " " + Self.escape(text)], token: a.token)
     }
 
     /// The dot's latest answers from the past day, in the conversation and in threads under it. Oldest first.
@@ -158,6 +158,9 @@ final class SlackRelay {
     static func mentionID(in code: String) -> String? {
         code.range(of: "\\b[UWB][A-Z0-9]{8,}\\b", options: .regularExpression).map { String(code[$0]) }
     }
+
+    /// Slack shows <@B...> as raw text, and the dot answers to a plain @B... instead.
+    static func mention(_ id: String) -> String { id.hasPrefix("B") ? "@\(id)" : "<@\(id)>" }
 
     static func directMessage(in link: String) -> String? {
         link.range(of: "\\bD[A-Z0-9]{8,}\\b", options: .regularExpression).map { String(link[$0]) }
@@ -216,7 +219,7 @@ struct SlackSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(model.slackReady ? "Dot connected" : "Connect your dot").font(.title3.weight(.semibold))
-            TextField("Mention code (<@...>)", text: $mention)
+            TextField("Mention code (@...)", text: $mention)
                 .textInputAutocapitalization(.characters).autocorrectionDisabled()
                 .padding(14).background(Color.card, in: RoundedRectangle(cornerRadius: 16))
             if !mention.isEmpty, SlackRelay.mentionID(in: mention) == nil {
