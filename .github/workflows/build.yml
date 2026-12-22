@@ -14,7 +14,7 @@ jobs:
           echo "SIM=$id" >> "$GITHUB_ENV"
           xcodebuild test -project PocketLink.xcodeproj -scheme PocketLink -destination "id=$id" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || {
             tail -60 test.log
-            grep -E "error:" test.log | sort -u | head -9 | sed -E "s#^.*/(Sources|Tests)/#::error::#; t; s/^/::error::/"
+            grep 'error:' test.log | sort -u | awk 'NR<10 {print "::error::" $0}'
             exit 1; }
       - run: >-
           xcodebuild -project PocketLink.xcodeproj -target PocketLink -configuration Release
