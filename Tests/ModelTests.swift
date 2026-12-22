@@ -99,6 +99,11 @@ final class ModelTests: XCTestCase {
                      {"ts":"5.000000","user":"UDOT","subtype":"channel_join","text":"joined"},{"ts":"bad","user":"UDOT","text":"x"}]}
         """
         let all = try JSONDecoder().decode(SlackRelay.Messages.self, from: Data(json.utf8)).messages
+        XCTAssertEqual(SlackRelay.other(in: all, me: "UME"), "UDOT")
+        let threaded = try JSONDecoder().decode(SlackRelay.Messages.self, from: Data(#"{"messages":[{"ts":"1.0","user":"UME","reply_users":["UME","UDOT"]}]}"#.utf8)).messages
+        XCTAssertEqual(SlackRelay.other(in: threaded, me: "UME"), "UDOT")
+        XCTAssertNil(SlackRelay.other(in: [], me: "UME"))
+        XCTAssertEqual(SlackRelay.plain("<@UME> done"), "done")
         let found = SlackRelay.answers(all, me: "UME")
         XCTAssertEqual(found.map(\.text), ["[Open Slack to see this one]", "Sooner", "Later"])
         XCTAssertEqual([UInt8](found[1].payload.prefix(9)), [30, 0, 0, 0, 100, 0, 0, 0, UInt8(ascii: "S")])

@@ -34,6 +34,7 @@ struct SlackMessage: Decodable {
     let ts: String
     let user: String?, text: String?, subtype: String?
     let reply_count: Int?
+    let reply_users: [String]?
 }
 
 struct DotReply: Equatable {
@@ -56,6 +57,7 @@ final class SlackRelay {
 
     private static let item: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "slack"]
     private(set) var account: Account?
+    private var dotID: String?
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 12
@@ -73,6 +75,7 @@ final class SlackRelay {
     func forget() {
         SecItemDelete(Self.item as CFDictionary)
         account = nil
+        dotID = nil
     }
 
     /// Checks everything without posting, then saves.
@@ -95,7 +98,13 @@ final class SlackRelay {
     func post(_ text: String) async throws {
         guard let a = account else { throw Failure(text: "Slack isn't connected") }
         struct Posted: Decodable { let ts: String }
-        let _: Posted = try await call("chat.postMessage", ["channel": a.channel, "text": Self.escape(text)], token: a.token)
+        // A dot only answers when it is mentioned, and Slack only takes a mention by user ID.
+        if dotID == nil {
+            let recent: Messages = try await call("conversations.history", ["channel": a.channel, "limit": "15"], token: a.token)
+            dotID = Self.other(in: recent.messages, me: a.me)
+        }
+        guard let dotID else { throw Failure(text: "Get one answer from your dot in Slack first") }
+        let _: Posted = try await call("chat.postMessage", ["channel": a.channel, "text": "<@\(dotID)> " + Self.escape(text)], token: a.token)
     }
 
     /// The dot's latest answers from the past day, in the conversation and in threads under it. Oldest first.
@@ -126,6 +135,11 @@ final class SlackRelay {
         return Array(found.sorted { ($0.seconds, $0.micros) < ($1.seconds, $1.micros) }.suffix(6))
     }
 
+    /// A direct message has two people, so whoever is not you is the dot.
+    static func other(in messages: [SlackMessage], me: String) -> String? {
+        messages.lazy.flatMap { [$0.user].compactMap { $0 } + ($0.reply_users ?? []) }.first { $0 != me && $0 != "USLACKBOT" }
+    }
+
     static func directMessage(in link: String) -> String? {
         link.range(of: "\\bD[A-Z0-9]{8,}\\b", options: .regularExpression).map { String(link[$0]) }
     }
@@ -135,7 +149,8 @@ final class SlackRelay {
         s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
     }
     static func plain(_ s: String) -> String {
-        s.replacingOccurrences(of: "<[^>|]*\\|([^>]*)>", with: "$1", options: .regularExpression)
+        s.replacingOccurrences(of: "<@[^>]*>\\s*", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "<[^>|]*\\|([^>]*)>", with: "$1", options: .regularExpression)
             .replacingOccurrences(of: "<([^>]*)>", with: "$1", options: .regularExpression)
             .replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&amp;", with: "&")
             .trimmingCharacters(in: .whitespacesAndNewlines)
