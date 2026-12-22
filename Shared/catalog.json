@@ -277,7 +277,7 @@
    "id": "weather",
    "title": "Weather",
    "icon": "cloud.sun",
-   "status": "firmware",
+   "status": "awaiting",
    "permission": "location",
    "summary": "Today's forecast on your home screen.",
    "sections": [
@@ -287,7 +287,7 @@
       {
        "t": "toggle",
        "key": "wx.enabled",
-       "label": "Sync weather",
+       "label": "Send to Pocket",
        "default": false,
        "needs": "location"
       },
@@ -301,11 +301,13 @@
        ]
       },
       {
-       "t": "value",
-       "label": "Last sync",
-       "bind": "lastSync"
+       "t": "button",
+       "label": "Update now",
+       "action": "updateWeather",
+       "needs": "link"
       }
-     ]
+     ],
+     "footer": "Forecasts come from Open-Meteo.com. Only your approximate area, about 11 km, is sent to it."
     }
    ]
   },

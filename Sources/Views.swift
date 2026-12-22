@@ -111,6 +111,7 @@ struct HomeView: View {
         .task {
             while !Task.isCancelled {
                 model.readSignal()
+                model.syncWeather()
                 try? await Task.sleep(for: .seconds(5))
             }
         }
@@ -253,7 +254,7 @@ struct SyncView: View {
                         } else if blocked, row?.needs == "ancs" {
                             NavigationLink("Allow") { PageView(page: page) }.buttonStyle(PillStyle())
                         } else if blocked {
-                            Button("Allow") { model.perform("openSettings") }.buttonStyle(PillStyle())
+                            Button("Allow") { model.perform(row?.needs == "location" ? "allowLocation" : "openSettings") }.buttonStyle(PillStyle())
                         } else {
                             NavigationLink("Open") { PageView(page: page) }.buttonStyle(PillStyle())
                         }
@@ -438,7 +439,7 @@ struct PageView: View {
                         // iOS keeps this switch with the Bluetooth device, and apps cannot link to it.
                         AlertRow(text: "In iOS Settings, open Bluetooth, tap the i next to PocketOS, then turn on Share System Notifications.", tone: "warn").padding(.top, 6)
                     } else {
-                        Button("Allow access") { model.perform("openSettings") }.buttonStyle(PrimaryStyle()).padding(.top, 6)
+                        Button("Allow access") { model.perform(p == "location" ? "allowLocation" : "openSettings") }.buttonStyle(PrimaryStyle()).padding(.top, 6)
                     }
                 }
             }

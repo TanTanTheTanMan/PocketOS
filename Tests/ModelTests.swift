@@ -76,6 +76,17 @@ final class ModelTests: XCTestCase {
         f[16] = 200
         XCTAssertNil(PocketStatus(f))
     }
+    func testWeatherMessage() throws {
+        let json = """
+        {"utc_offset_seconds":-18000,"current":{"time":1797904800,"temperature_2m":42.3,"apparent_temperature":-0.4,"relative_humidity_2m":26,"wind_speed_10m":6.3,"weather_code":0},
+        "hourly":{"time":[1797904800,1797908400],"temperature_2m":[42.3,41.5],"weather_code":[0,3],"precipitation_probability":[0,null]},
+        "daily":{"time":[1797829200,1797915600],"temperature_2m_max":[54.6,46.1],"temperature_2m_min":[37.6,31.7],"weather_code":[3,61],"precipitation_probability_max":[6,101]}}
+        """
+        XCTAssertEqual(WeatherSync.message(Data(json.utf8), place: "S\u{E3}o Paulo \u{1F327}", fahrenheit: true),
+                       "W1\nSao Paulo \nF\n1797904800\n42,0,26,6,0\n21,42,0,0|22,42,3,0\nMon,55,38,3,6|Tue,46,32,61,100")
+        XCTAssertNil(WeatherSync.message(Data("{}".utf8), place: "A", fahrenheit: true))
+        XCTAssertEqual(WeatherSync.url(40.7, -74, true)?.host, "api.open-meteo.com")
+    }
     func testUnbuiltFeaturesSayNo() {
         var s = DeviceState()
         s.live = true

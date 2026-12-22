@@ -85,7 +85,7 @@ struct DeviceState: Decodable {
     var screen: String?
     var light: Int?
 
-    static let notBuilt: Set<String> = ["calendar", "reminders", "contacts", "documents", "weather",
+    static let notBuilt: Set<String> = ["calendar", "reminders", "contacts", "documents",
                                         "nowPlaying", "playPause", "locate", "draft", "shortcut"]
     /// Pages whose switches do not reach real hardware yet.
     static let inert: Set<String> = ["notifications", "teams", "outlook", "privacy", "home", "display", "power", "connectivity"]

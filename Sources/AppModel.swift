@@ -30,10 +30,16 @@ final class AppModel: ObservableObject {
     @Published var draft: Draft?
 
     private let link: Link?
+    private let weather = WeatherSync()
+    private var weatherSent: Date?
+    private var weatherBusy = false
+    private var wasLinked = false
 
     init(link: Link? = Link()) {
         self.link = link
         link?.onChange = { [weak self] in self?.refresh() }
+        link?.onAsk = { [weak self] what in if what == .weather { self?.syncWeather(force: true) } }
+        weather.onChange = { [weak self] in self?.refresh(); self?.syncWeather() }
         refresh()
     }
 
@@ -42,7 +48,7 @@ final class AppModel: ObservableObject {
         var real = DeviceState()
         real.conn = link?.conn ?? .unpaired
         real.rssi = link?.rssi
-        real.perms = ["ancs": link?.ancsAllowed ?? false]
+        real.perms = ["ancs": link?.ancsAllowed ?? false, "location": weather.allowed]
         real.live = true
         if let s = link?.status, real.conn == .connected {
             real.battery = s.battery
@@ -61,6 +67,8 @@ final class AppModel: ObservableObject {
             real.lastSync = "Not reported"
         }
         state = real
+        if real.linked && !wasLinked { DispatchQueue.main.async { [weak self] in self?.syncWeather(force: true) } }
+        wasLinked = real.linked
     }
     func readSignal() { if !demo { link?.readSignal() } }
 
@@ -101,6 +109,34 @@ final class AppModel: ObservableObject {
     }
     func finishPairing() { link?.openChannel() }
 
+    // MARK: Weather
+
+    private var weatherOn: Bool { prefs["wx.enabled"] as? Bool ?? false }
+
+    /// At most every 30 minutes by itself; at once when you or Pocket ask.
+    func syncWeather(force: Bool = false, tell: Bool = false) {
+        guard !demo, weatherOn, state.linked, !weatherBusy,
+              force || weatherSent.map({ Date().timeIntervalSince($0) > 1800 }) ?? true else { return }
+        weatherBusy = true
+        let fahrenheit = (prefs["wx.unit"] as? String ?? "Fahrenheit") == "Fahrenheit"
+        let foreground = UIApplication.shared.applicationState == .active
+        // iOS gives a few seconds when Pocket wakes the app over Bluetooth.
+        let time = UIApplication.shared.beginBackgroundTask()
+        Task { @MainActor in
+            defer { weatherBusy = false; UIApplication.shared.endBackgroundTask(time) }
+            guard let text = await weather.forecast(fahrenheit: fahrenheit, foreground: foreground) else {
+                if tell { toast = Toast(text: "Couldn't get the weather", tone: "bad") }
+                return
+            }
+            let reply = await withCheckedContinuation { (c: CheckedContinuation<Reply, Never>) in
+                guard let link else { return c.resume(returning: .noAnswer) }
+                link.send(.weather, Channel.utf8(text)) { c.resume(returning: $0) }
+            }
+            if reply == .ok { weatherSent = Date(); objectWillChange.send() }
+            if tell { toast = reply == .ok ? Toast(text: "Weather is on Pocket", tone: "ok") : Toast(text: "Pocket didn't take it", tone: "bad") }
+        }
+    }
+
     // MARK: Preferences
 
     func toggle(_ row: Row) -> Binding<Bool> {
@@ -115,6 +151,8 @@ final class AppModel: ObservableObject {
     func set(_ key: String, _ value: Any) {
         prefs[key] = value
         UserDefaults.standard.set(prefs, forKey: "prefs")
+        if key == "wx.enabled", value as? Bool == false { weather.forget(); weatherSent = nil }
+        if key.hasPrefix("wx.") { syncWeather(force: true, tell: key == "wx.enabled") }
     }
     private func resetPrefs() {
         prefs = [:]
@@ -123,7 +161,10 @@ final class AppModel: ObservableObject {
 
     func mainToggle(_ page: Page) -> Row? { page.sections.first?.rows.first { $0.t == "toggle" } }
     func status(_ page: Page) -> (text: String, tone: String) {
-        state.integrationStatus(page, on: mainToggle(page).map { toggle($0).wrappedValue } ?? true)
+        if page.id == "weather", !demo, weatherOn, state.linked, weather.allowed, let sent = weatherSent {
+            return ("Sent \(sent.formatted(date: .omitted, time: .shortened))", "ok")
+        }
+        return state.integrationStatus(page, on: mainToggle(page).map { toggle($0).wrappedValue } ?? true)
     }
 
     func toggleScenario(_ s: Scenario) {
@@ -161,7 +202,9 @@ final class AppModel: ObservableObject {
         case "resetPrefs":
             resetPrefs()
             toast = Toast(text: "Preferences reset", tone: "ok")
-        case "openSettings":
+        case "allowLocation" where weather.undecided: weather.requestPermission()
+        case "updateWeather": demo ? finish("Weather sent") : syncWeather(force: true, tell: true)
+        case "openSettings", "allowLocation":
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
         case "sendNote": draft = .note
         case "sendLink": draft = .link

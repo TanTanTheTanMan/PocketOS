@@ -14,6 +14,7 @@ targets:
       path: Info.plist
       properties:
         UILaunchScreen: {}
+        NSLocationWhenInUseUsageDescription: Gets the forecast for your area and sends it to Pocket.
         NSBluetoothAlwaysUsageDescription: Keeps your PocketOS device connected.
         UIBackgroundModes: [bluetooth-central]
     settings:

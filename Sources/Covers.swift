@@ -43,7 +43,7 @@ struct PlayView: View {
     @State private var typing = false
 
     private var hint: String {
-        if play.remote && play.screen == "private" { return "A private screen is open on Pocket." }
+        if play.remote && play.screen == "private" { return "A private screen is open on Pocket. Home leaves it." }
         if play.remote { return play.screen == "lock" ? "Locked. Unlock it on Pocket." : "Tap to use Pocket. Drag to spin." }
         if play.screen == "lock" { return "Any 6 digits work here. Don't use your real PIN." }
         if model.state.linked { return "Practice. To use the real one, turn on Phone control on Pocket: Connectivity, then Bluetooth." }

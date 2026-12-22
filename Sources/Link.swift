@@ -16,6 +16,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private(set) var rssi: Int? { didSet { if rssi != oldValue { onChange?() } } }
     private(set) var status: PocketStatus? { didSet { if status != oldValue { onChange?() } } }
     var onChange: (() -> Void)?
+    var onAsk: ((Message) -> Void)?   // Pocket wants fresh data
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -102,6 +103,8 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
                 p.setNotifyValue(true, for: c)
                 send(.hello) { _ in }
             }
+        } else if data.count >= 6, data[data.startIndex + 1] == Channel.ask {
+            if let what = Message(rawValue: data[data.startIndex + 5]) { onAsk?(what) }
         } else if data.count >= 6, data[data.startIndex + 1] == Channel.result {
             waiting.removeValue(forKey: data[data.startIndex + 2])?(Reply(rawValue: data[data.startIndex + 5]) ?? .malformed)
         }
