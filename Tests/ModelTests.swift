@@ -88,8 +88,8 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(WeatherSync.url(40.7, -74, true)?.host, "api.open-meteo.com")
     }
     func testSlackPieces() throws {
-        XCTAssertEqual(SlackRelay.directMessage(in: "https://example.slack.com/archives/D0123456789/p1797904800000100"), "D0123456789")
-        XCTAssertNil(SlackRelay.directMessage(in: "https://example.slack.com/archives/C0123456789"), "a channel is not private")
+        XCTAssertEqual(SlackRelay.channel(in: "https://example.slack.com/archives/C0123456789/p1797904800000100"), "C0123456789")
+        XCTAssertNil(SlackRelay.channel(in: "https://example.slack.com/archives/D0123456789"), "a dot ignores app messages in a direct message")
         XCTAssertEqual(SlackRelay.escape("<!channel> & co"), "&lt;!channel&gt; &amp; co")
         XCTAssertEqual(SlackRelay.plain(" See <https://example.com|the page> &amp; &lt;b&gt; "), "See the page & <b>")
         XCTAssertEqual(String(decoding: SlackRelay.form(["text": "a+b&c=d e"]), as: UTF8.self), "text=a%2Bb%26c%3Dd%20e")
@@ -99,17 +99,7 @@ final class ModelTests: XCTestCase {
                      {"ts":"5.000000","user":"UDOT","subtype":"channel_join","text":"joined"},{"ts":"bad","user":"UDOT","text":"x"}]}
         """
         let all = try JSONDecoder().decode(SlackRelay.Messages.self, from: Data(json.utf8)).messages
-        XCTAssertEqual(SlackRelay.other(in: all, me: "UME"), "UDOT")
-        let threaded = try JSONDecoder().decode(SlackRelay.Messages.self, from: Data(#"{"messages":[{"ts":"1.0","user":"UME","reply_users":["UME","UDOT"]}]}"#.utf8)).messages
-        XCTAssertEqual(SlackRelay.other(in: threaded, me: "UME"), "UDOT")
-        XCTAssertNil(SlackRelay.other(in: [], me: "UME"))
         XCTAssertEqual(SlackRelay.plain("<@UME> done"), "done")
-        XCTAssertEqual(SlackRelay.mentionID(in: " <@B0123456789> "), "B0123456789")
-        XCTAssertEqual(SlackRelay.mentionID(in: "U0123456789"), "U0123456789")
-        XCTAssertNil(SlackRelay.mentionID(in: "@someone"))
-        XCTAssertEqual(SlackRelay.mentionID(in: "@B0123456789"), "B0123456789")
-        XCTAssertEqual(SlackRelay.mention("B0123456789"), "@B0123456789")
-        XCTAssertEqual(SlackRelay.mention("U0123456789"), "<@U0123456789>")
         let found = SlackRelay.answers(all, me: "UME")
         XCTAssertEqual(found.map(\.text), ["[Open Slack to see this one]", "Sooner", "Later"])
         XCTAssertEqual([UInt8](found[1].payload.prefix(9)), [30, 0, 0, 0, 100, 0, 0, 0, UInt8(ascii: "S")])

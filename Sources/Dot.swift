@@ -45,7 +45,6 @@ struct SlackMessage: Decodable {
     let ts: String
     let user: String?, text: String?, subtype: String?
     let reply_count: Int?
-    let reply_users: [String]?
 }
 
 struct DotReply: Equatable {
@@ -60,7 +59,7 @@ struct DotReply: Equatable {
     }
 }
 
-/// Talks to your dot in its Slack direct message, as you: dots ignore messages from bots.
+/// Talks to your dot in a Slack channel it watches with an event trigger. In a direct message it ignores anything sent by an app.
 /// The token stays in this iPhone's Keychain and goes only to slack.com.
 final class SlackRelay {
     struct Account: Codable { let token: String, channel: String, me: String }
@@ -68,7 +67,6 @@ final class SlackRelay {
 
     private static let item: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "slack"]
     private(set) var account: Account?
-    private var dotID: String?
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 12
@@ -80,20 +78,21 @@ final class SlackRelay {
         let query = Self.item.merging([kSecReturnData as String: true]) { $1 }
         if SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let d = out as? Data {
             account = try? JSONDecoder().decode(Account.self, from: d)
+            // Older versions saved a direct message, where the dot never answers.
+            if account?.channel.hasPrefix("D") == true { forget() }
         }
     }
 
     func forget() {
         SecItemDelete(Self.item as CFDictionary)
         account = nil
-        dotID = nil
     }
 
     /// Checks everything without posting, then saves.
     func connect(token raw: String, link: String) async throws {
         let token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard token.hasPrefix("xoxp-") else { throw Failure(text: "Use the User OAuth Token. It starts with xoxp-") }
-        guard let channel = Self.directMessage(in: link) else { throw Failure(text: "That isn't a link to a direct message") }
+        guard let channel = Self.channel(in: link) else { throw Failure(text: "That isn't a link to a Slack channel") }
         struct Me: Decodable { let user_id: String }
         let me: Me = try await call("auth.test", token: token)
         let _: Messages = try await call("conversations.history", ["channel": channel, "limit": "1"], token: token)
@@ -109,14 +108,7 @@ final class SlackRelay {
     func post(_ text: String) async throws {
         guard let a = account else { throw Failure(text: "Slack isn't connected") }
         struct Posted: Decodable { let ts: String }
-        // A dot only answers when it is mentioned. A mention code typed in the app wins over the ID found in the chat.
-        let typed = Self.mentionID(in: UserDefaults.standard.string(forKey: Self.mentionKey) ?? "")
-        if typed == nil, dotID == nil {
-            let recent: Messages = try await call("conversations.history", ["channel": a.channel, "limit": "15"], token: a.token)
-            dotID = Self.other(in: recent.messages, me: a.me)
-        }
-        guard let id = typed ?? dotID else { throw Failure(text: "Get one answer from your dot in Slack first") }
-        let _: Posted = try await call("chat.postMessage", ["channel": a.channel, "text": Self.mention(id) + " " + Self.escape(text)], token: a.token)
+        let _: Posted = try await call("chat.postMessage", ["channel": a.channel, "text": Self.escape(text)], token: a.token)
     }
 
     /// The dot's latest answers from the past day, in the conversation and in threads under it. Oldest first.
@@ -147,23 +139,8 @@ final class SlackRelay {
         return Array(found.sorted { ($0.seconds, $0.micros) < ($1.seconds, $1.micros) }.suffix(6))
     }
 
-    /// A direct message has two people, so whoever is not you is the dot.
-    static func other(in messages: [SlackMessage], me: String) -> String? {
-        messages.lazy.flatMap { [$0.user].compactMap { $0 } + ($0.reply_users ?? []) }.first { $0 != me && $0 != "USLACKBOT" }
-    }
-
-    static let mentionKey = "dotMention"
-
-    /// Takes <@B0123456789> or just the ID.
-    static func mentionID(in code: String) -> String? {
-        code.range(of: "\\b[UWB][A-Z0-9]{8,}\\b", options: .regularExpression).map { String(code[$0]) }
-    }
-
-    /// Slack shows <@B...> as raw text, and the dot answers to a plain @B... instead.
-    static func mention(_ id: String) -> String { id.hasPrefix("B") ? "@\(id)" : "<@\(id)>" }
-
-    static func directMessage(in link: String) -> String? {
-        link.range(of: "\\bD[A-Z0-9]{8,}\\b", options: .regularExpression).map { String(link[$0]) }
+    static func channel(in link: String) -> String? {
+        link.range(of: "\\b[CG][A-Z0-9]{8,}\\b", options: .regularExpression).map { String(link[$0]) }
     }
 
     /// Slack reads <...> as mentions and links, so what you typed must not contain any.
@@ -197,8 +174,8 @@ final class SlackRelay {
         guard e.ok else {
             switch e.error ?? "" {
             case "invalid_auth", "not_authed", "token_revoked", "account_inactive", "token_expired": throw Failure(text: "Slack refused the token")
-            case "missing_scope": throw Failure(text: "The Slack app needs chat:write and im:history")
-            case "channel_not_found": throw Failure(text: "Slack can't find that conversation")
+            case "missing_scope": throw Failure(text: "The Slack app needs chat:write, channels:history and groups:history")
+            case "channel_not_found": throw Failure(text: "Slack can't find that channel")
             default: throw Failure(text: "Slack said no: \(e.error ?? "unknown")")
             }
         }
@@ -210,7 +187,6 @@ final class SlackRelay {
 struct SlackSheet: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(SlackRelay.mentionKey) private var mention = ""
     @State private var token = ""
     @State private var link = ""
     @State private var problem = ""
@@ -219,16 +195,10 @@ struct SlackSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(model.slackReady ? "Dot connected" : "Connect your dot").font(.title3.weight(.semibold))
-            TextField("Mention code (@...)", text: $mention)
-                .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                .padding(14).background(Color.card, in: RoundedRectangle(cornerRadius: 16))
-            if !mention.isEmpty, SlackRelay.mentionID(in: mention) == nil {
-                Text("That isn't a mention code").font(.footnote).foregroundStyle(.orange)
-            }
             if !model.slackReady {
                 SecureField("Slack token (xoxp-...)", text: $token)
                     .padding(14).background(Color.card, in: RoundedRectangle(cornerRadius: 16))
-                TextField("Slack link to your dot's chat", text: $link)
+                TextField("Slack link to your dot's channel", text: $link)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .padding(14).background(Color.card, in: RoundedRectangle(cornerRadius: 16))
                 if !problem.isEmpty { Text(problem).font(.footnote).foregroundStyle(.orange) }
