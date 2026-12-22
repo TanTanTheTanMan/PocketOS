@@ -133,14 +133,16 @@ final class ModelTests: XCTestCase {
             UIColor.black.setFill(); c.fill(CGRect(x: 0, y: 0, width: 640, height: 320))
             UIColor.white.setFill(); c.fill(CGRect(x: 0, y: 320, width: 640, height: 320))
         }
-        let pixels = try XCTUnwrap(CoverArt.pack(XCTUnwrap(image.cgImage)))
-        XCTAssertEqual(pixels.count, 28800)
-        XCTAssertEqual(pixels[0], 0x00)
-        XCTAssertEqual(pixels[28799], 0xFF)
-        let pieces = CoverArt.pieces(pixels, id: 9)
-        XCTAssertEqual(pieces.count, 30)
-        XCTAssertEqual([UInt8](pieces[29].prefix(2)), [9, 29])
-        XCTAssertEqual(pieces[29].count, 962)
+        let jpeg = try XCTUnwrap(CoverArt.pack(XCTUnwrap(image.cgImage)))
+        let b = [UInt8](jpeg)
+        // Pocket reads a plain gray JPEG: baseline, 240 x 240, one channel, no extras.
+        let frame = try XCTUnwrap(b.indices.dropLast(12).first { b[$0] == 0xFF && b[$0 + 1] == 0xC0 })
+        XCTAssertEqual(Array(b[(frame + 4)..<(frame + 12)]), [8, 0, 240, 0, 240, 1, b[frame + 10], 0x11])
+        XCTAssertFalse([0xE0, 0xE1, 0xE2].contains(b[3]))
+        XCTAssertEqual(UIImage(data: jpeg)?.size, CGSize(width: 240, height: 240))
+        let pieces = CoverArt.pieces(Data(count: 2000), id: 9)
+        XCTAssertEqual(pieces.map(\.count), [963, 963, 83])
+        XCTAssertEqual([UInt8](pieces[2].prefix(3)), [9, 2, 3])
         XCTAssertLessThanOrEqual(pieces[0].count, Channel.maxText)
     }
     func testAgendaMessage() {

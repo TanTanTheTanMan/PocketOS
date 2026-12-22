@@ -1,16 +1,17 @@
+import ImageIO
 import UIKit
 
-/// Finds an album cover in Apple's public catalog and turns it into 16 grays for Pocket.
+/// Finds an album cover in Apple's public catalog and makes it a small gray JPEG for Pocket.
 /// Only the title, artist and album are sent, to Apple.
 enum CoverArt {
-    static let size = 240, piece = 960  // must match core/connectivity/media.hpp
+    static let size = 240, piece = 960, maxPieces = 20  // must match core/connectivity/media.hpp
 
     struct Song: Decodable {
         let trackName: String?, artistName: String?, collectionName: String?, artworkUrl100: String?
     }
     private struct Answer: Decodable { let results: [Song] }
 
-    /// Packed pixels, or nil when Apple has no matching cover.
+    /// A JPEG, or nil when Apple has no matching cover.
     static func find(_ track: String) async throws -> Data? {
         let t = track.components(separatedBy: "\n")
         guard t.count == 3, let url = search(title: t[0], artist: t[1], album: t[2]) else { return nil }
@@ -52,37 +53,40 @@ enum CoverArt {
         return found?.song
     }
 
-    /// Two pixels per byte. Floyd-Steinberg dithering keeps skies and skin smooth in 16 grays.
+    /// Around 7 KB. Pocket enlarges it and dithers it to its 16 grays.
     static func pack(_ image: CGImage) -> Data? {
-        var gray = [UInt8](repeating: 255, count: size * size)
-        let drawn = gray.withUnsafeMutableBytes { b -> Bool in
-            guard let c = CGContext(data: b.baseAddress, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size,
-                                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
-            c.interpolationQuality = .high
-            c.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
-            return true
+        guard let c = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size,
+                                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        c.interpolationQuality = .high
+        c.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
+        guard let small = c.makeImage() else { return nil }
+        for quality in [0.6, 0.4, 0.2] {
+            let out = NSMutableData()
+            guard let d = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil) else { return nil }
+            CGImageDestinationAddImage(d, small, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+            guard CGImageDestinationFinalize(d) else { return nil }
+            let jpeg = withoutExtras(out as Data)
+            if jpeg.count <= piece * maxPieces { return jpeg }
         }
-        guard drawn else { return nil }
-        var v = gray.map { Int($0) * 16 }
-        var out = Data(count: size * size / 2)
-        for y in 0..<size {
-            for x in 0..<size {
-                let i = y * size + x
-                let level = min(15, max(0, (v[i] + 136) / 272))
-                let error = v[i] - level * 272
-                if x + 1 < size { v[i + 1] += error * 7 / 16 }
-                if y + 1 < size {
-                    if x > 0 { v[i + size - 1] += error * 3 / 16 }
-                    v[i + size] += error * 5 / 16
-                    if x + 1 < size { v[i + size + 1] += error / 16 }
-                }
-                out[i / 2] |= UInt8(x % 2 == 0 ? level << 4 : level)
-            }
-        }
-        return out
+        return nil
     }
 
-    static func pieces(_ pixels: Data, id: UInt8) -> [Data] {
-        stride(from: 0, to: pixels.count, by: piece).enumerated().map { i, at in Data([id, UInt8(i)]) + pixels[at..<min(at + piece, pixels.count)] }
+    /// Drops color profiles and other notes (APP and comment segments), which Pocket does not use.
+    static func withoutExtras(_ jpeg: Data) -> Data {
+        let b = [UInt8](jpeg)
+        guard b.count > 4 else { return jpeg }
+        var out = Array(b[0..<2])
+        var i = 2
+        while i + 3 < b.count, b[i] == 0xFF, b[i + 1] != 0xDA {
+            let end = min(b.count, i + 2 + (Int(b[i + 2]) << 8) + Int(b[i + 3]))
+            if !(0xE0...0xEF).contains(b[i + 1]), b[i + 1] != 0xFE { out += b[i..<end] }
+            i = end
+        }
+        return Data(out + b[i...])
+    }
+
+    static func pieces(_ jpeg: Data, id: UInt8) -> [Data] {
+        let count = (jpeg.count + piece - 1) / piece
+        return (0..<count).map { Data([id, UInt8($0), UInt8(count)]) + jpeg.dropFirst($0 * piece).prefix(piece) }
     }
 }
