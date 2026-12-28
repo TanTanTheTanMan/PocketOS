@@ -1,3 +1,5 @@
+import AVFoundation
+import CoreLocation
 import XCTest
 @testable import PocketLink
 
@@ -161,6 +163,42 @@ final class ModelTests: XCTestCase {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(secondsFromGMT: -5 * 3600)!
         XCTAssertEqual(AgendaSync.day(now, c), 20808)  // 02:00 UTC is still the day before
+    }
+    func testStreetTile() throws {
+        func field(_ id: Int, _ b: [UInt8]) -> [UInt8] { StreetTile.varint(id << 3 | 2) + StreetTile.varint(b.count) + b }
+        func text(_ id: Int, _ s: String) -> [UInt8] { field(id, Array(s.utf8)) }
+        // A straight road with a needless point in the middle: move to 0,0, then two lines to 4096,0.
+        let road = StreetTile.varint(1 << 3 | 1) + [0, 0] + StreetTile.varint(2 << 3 | 2) + [2048, 0, 2048, 0].flatMap { StreetTile.varint($0 * 2) }
+        let layer = text(1, "transportation") + text(3, "class") + field(4, text(1, "primary")) + field(2, field(2, [0, 0]) + field(4, road))
+        let names = text(1, "transportation_name") + text(3, "name") + field(4, text(1, "Caf\u{E9} Street")) + field(2, field(2, [0, 0]) + field(4, road))
+        let small = try XCTUnwrap(StreetTile.convert(Data(field(3, layer) + field(3, names))))
+        XCTAssertEqual([UInt8](small), [2, 2, 0, 0, 128, 16, 0] + [10, 128, 4, 0, 128, 8, 11] + Array("Cafe Street".utf8))
+        XCTAssertNil(StreetTile.convert(Data([26, 200, 1, 5])))
+        for seed in 0..<400 {  // damaged tiles are refused, never a crash
+            var b = field(3, layer) + field(3, names)
+            b[(seed * 7919) % b.count] = UInt8(truncatingIfNeeded: seed * 31)
+            _ = StreetTile.convert(Data(b))
+        }
+        let packed = try XCTUnwrap(StreetTile.pack(small))
+        XCTAssertEqual(Array(packed.prefix(4)), [UInt8(small.count), 0, 0, 0])
+        XCTAssertEqual(try (packed.dropFirst(4) as NSData).decompressed(using: .zlib) as Data, small)
+    }
+    func testMapMessages() {
+        let p = Maps.point(CLLocationCoordinate2D(latitude: 0, longitude: 0))
+        XCTAssertEqual(p.x, 1 << 23); XCTAssertEqual(p.y, 1 << 23)
+        XCTAssertEqual([UInt8](Maps.position((258, 3), heading: 90)), [2, 1, 0, 0, 3, 0, 0, 0, 90, 0])
+        XCTAssertEqual(Maps.pieces(Data(count: 2000), id: 7).map(\.count), [963, 963, 83])
+        XCTAssertEqual([UInt8](Maps.pieces(Data(), id: 7)[0]), [7, 0, 1])
+        let step = 360.0 / Maps.units
+        let line = [0.0, 10, 20].map { CLLocationCoordinate2D(latitude: 0, longitude: $0 * step) }
+        let m = [UInt8](Maps.message(points: line, steps: [(line[1], "Turn")], metres: 40, seconds: 9, name: "Zo\u{EB}", imperial: true))
+        XCTAssertEqual(Array(m.prefix(13)), [1, 40, 9, 3] + Array("Zoe".utf8) + [1, 1, 4] + Array("Tur".utf8))
+        XCTAssertEqual(m[14], 3, "the turn in the middle of a straight line stays")
+        XCTAssertEqual(Maps.clean("a|b\nc", 9), "a b c")
+        XCTAssertEqual(Maps.distance(800, imperial: true), "0.5 mi")
+    }
+    func testRingerSound() throws {
+        XCTAssertEqual(try AVAudioPlayer(data: Ringer.beeps()).duration, 1, accuracy: 0.01)
     }
     func testUnbuiltFeaturesSayNo() {
         var s = DeviceState()

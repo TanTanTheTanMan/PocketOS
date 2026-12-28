@@ -19,6 +19,9 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     var onAsk: ((Message) -> Void)?   // Pocket wants fresh data
     var onDot: ((DotMessage) -> Void)?
     var onCover: ((UInt8, String) -> Void)?   // Pocket wants the cover of this track
+    var onRing: ((Bool) -> Void)?
+    var onMap: ((String) -> Void)?
+    private var ringParts = Parts(Channel.ring), mapParts = Parts(Channel.mapAsk)
     private var dotParts = DotParts()
     private var coverParts = Parts(Channel.coverWanted)
 
@@ -52,7 +55,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         request &+= 1
         let id = request
         waiting[id] = done
-        write(type, payload, id, fast: type == .cover)
+        write(type, payload, id, fast: [.cover, .mapTile, .mapRoute].contains(type))
         // One resend with the same number: Pocket answers it without running it twice.
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             if self?.waiting[id] != nil { self?.write(type, payload, id) }
@@ -113,6 +116,10 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             if let m = dotParts.add(data) { onDot?(m) }
         } else if data.count >= 6, data[data.startIndex + 1] == Channel.coverWanted {
             if let m = coverParts.add(data) { onCover?(m.id, m.text) }
+        } else if data.count >= 6, data[data.startIndex + 1] == Channel.ring {
+            if let m = ringParts.add(data) { onRing?(m.text == "1") }
+        } else if data.count >= 6, data[data.startIndex + 1] == Channel.mapAsk {
+            if let m = mapParts.add(data) { onMap?(m.text) }
         } else if data.count >= 6, data[data.startIndex + 1] == Channel.ask {
             if let what = Message(rawValue: data[data.startIndex + 5]) { onAsk?(what) }
         } else if data.count >= 6, data[data.startIndex + 1] == Channel.result {

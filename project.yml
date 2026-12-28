@@ -14,12 +14,13 @@ targets:
       path: Info.plist
       properties:
         UILaunchScreen: {}
-        NSLocationWhenInUseUsageDescription: Gets the forecast for your area and sends it to Pocket.
+        NSLocationWhenInUseUsageDescription: Gets the forecast for your area, and shows where you are on Pocket's map.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Shows where you are on Pocket's map while your iPhone stays in your pocket. Only while Pocket shows a map or gives directions.
         NSCalendarsFullAccessUsageDescription: Shows your next events on Pocket.
         NSRemindersFullAccessUsageDescription: Shows your open reminders on Pocket.
         NSAppleMusicUsageDescription: Shows the cover of the song you play in Apple Music on Pocket.
         NSBluetoothAlwaysUsageDescription: Keeps your PocketOS device connected.
-        UIBackgroundModes: [bluetooth-central]
+        UIBackgroundModes: [bluetooth-central, location, audio]
     settings:
       TARGETED_DEVICE_FAMILY: "1"
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

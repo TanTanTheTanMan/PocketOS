@@ -43,6 +43,8 @@ final class AppModel: ObservableObject {
     private var repliesSent: [DotReply] = []
     @Published var slackSheet = false
     private var coverID: UInt8?
+    private let ringer = Ringer()
+    private let maps = Maps()
 
     init(link: Link? = Link()) {
         self.link = link
@@ -51,6 +53,17 @@ final class AppModel: ObservableObject {
             if what == .weather { self?.syncWeather(force: true) }
             if what == .agenda { self?.syncAgenda() }
             if what == .dotReply { self?.syncReplies() }
+        }
+        link?.onRing = { [weak self] on in
+            self?.ringer.ring(on)
+            if on { self?.toast = Toast(text: "Pocket is looking for this iPhone", tone: "ok") }
+        }
+        link?.onMap = { [weak self] text in Task { @MainActor in self?.maps.ask(text) } }
+        maps.send = { [weak self] type, data in
+            await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+                guard let link = self?.link else { return c.resume(returning: false) }
+                link.send(type, data) { c.resume(returning: $0 == .ok) }
+            }
         }
         link?.onCover = { [weak self] in self?.sendCover($0, track: $1) }
         link?.onDot = { [weak self] in self?.relay($0) }
@@ -86,8 +99,11 @@ final class AppModel: ObservableObject {
         state = real
         if real.linked && !wasLinked { DispatchQueue.main.async { [weak self] in self?.syncWeather(force: true); self?.syncAgenda() } }
         if !real.linked { repliesSent = [] }  // Pocket may have restarted
+        if !real.linked && wasLinked { Task { @MainActor in maps.disconnected() } }
         wasLinked = real.linked
     }
+    /// The app came to the front: you found the phone, and iOS can show its location question.
+    @MainActor func opened() { ringer.ring(false); maps.opened() }
     func readSignal() { if !demo { link?.readSignal() } }
 
     // MARK: Real device
