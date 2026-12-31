@@ -23,7 +23,9 @@ struct UpdateFile {
 /// Offers the file, waits for the tap on Pocket, then sends it. Pocket checks the whole image before it may start.
 @MainActor final class Updater: ObservableObject {
     @Published private(set) var file: UpdateFile?
-    @Published private(set) var note = "", sent = 0, sending = false
+    @Published private(set) var note = ""
+    @Published private(set) var sent = 0
+    @Published private(set) var sending = false
     var send: ((Message, Data) async -> Reply)?
     private var go = false
 

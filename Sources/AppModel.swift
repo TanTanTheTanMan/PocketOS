@@ -41,7 +41,9 @@ final class AppModel: ObservableObject {
     private let slack = SlackRelay()
     private var repliesBusy = false
     private var repliesSent: [DotReply] = []
-    @Published var slackSheet = false, keysSheet = false, updateSheet = false
+    @Published var slackSheet = false
+    @Published var keysSheet = false
+    @Published var updateSheet = false
     let updater = MainActor.assumeIsolated { Updater() }
     private let browser = Browser()
     private var webJob: Task<Void, Never>?
