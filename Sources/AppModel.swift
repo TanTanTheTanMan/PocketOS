@@ -41,7 +41,10 @@ final class AppModel: ObservableObject {
     private let slack = SlackRelay()
     private var repliesBusy = false
     private var repliesSent: [DotReply] = []
-    @Published var slackSheet = false
+    @Published var slackSheet = false, keysSheet = false, updateSheet = false
+    let updater = MainActor.assumeIsolated { Updater() }
+    private let browser = Browser()
+    private var webJob: Task<Void, Never>?
     private var coverID: UInt8?
     private let ringer = Ringer()
     private let maps = Maps()
@@ -59,6 +62,9 @@ final class AppModel: ObservableObject {
             if on { self?.toast = Toast(text: "Pocket is looking for this iPhone", tone: "ok") }
         }
         link?.onMap = { [weak self] text in Task { @MainActor in self?.maps.ask(text) } }
+        link?.onWeb = { [weak self] text in Task { @MainActor in self?.openPage(text) } }
+        link?.onUpdate = { [weak self] text in Task { @MainActor in self?.updater.told(text) } }
+        MainActor.assumeIsolated { updater.send = { [weak self] type, data in await self?.reply(type, data) ?? .noAnswer } }
         maps.send = { [weak self] type, data in
             await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
                 guard let link = self?.link else { return c.resume(returning: false) }
@@ -210,6 +216,31 @@ final class AppModel: ObservableObject {
                 guard reply == .ok else { return }
             }
         }
+    }
+
+    private func reply(_ type: Message, _ data: Data) async -> Reply {
+        await withCheckedContinuation { (c: CheckedContinuation<Reply, Never>) in
+            guard let link else { return c.resume(returning: .noAnswer) }
+            DispatchQueue.main.async { link.send(type, data) { c.resume(returning: $0) } }
+        }
+    }
+
+    /// "<number> <address or words>". A new request ends the one before.
+    @MainActor private func openPage(_ text: String) {
+        let parts = text.split(separator: " ", maxSplits: 1)
+        guard parts.count == 2, let id = UInt8(parts[0]) else { return }
+        webJob?.cancel()
+        let time = UIApplication.shared.beginBackgroundTask()
+        webJob = Task { @MainActor in
+            defer { UIApplication.shared.endBackgroundTask(time) }
+            guard let page = await browser.page(String(parts[1])), !Task.isCancelled else { return }
+            for piece in Maps.pieces(page, id: id) { guard !Task.isCancelled, await reply(.webPage, piece) == .ok else { return } }
+        }
+    }
+
+    func sendKeys(_ keys: [MacroKey]) {
+        if demo { finish("Keys sent"); return }
+        send(.macroKeys, MacroKey.message(keys), done: "Accept them on Pocket")
     }
 
     func setLight(_ level: Double) {
@@ -368,7 +399,8 @@ final class AppModel: ObservableObject {
         case "shortcut": finish("Shortcut opened")
         case "updateAgenda": demo ? finish("Today sent") : syncAgenda(tell: true)
         case "media": finish("Sent to Music")
-        case "reviewUpdate": toast = Toast(text: "Updates install from your computer", tone: "")
+        case "reviewUpdate": demo ? finish("Update sent") : (updateSheet = true)
+        case "keys": keysSheet = true
         default: finish("Done")
         }
     }

@@ -21,7 +21,9 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     var onCover: ((UInt8, String) -> Void)?   // Pocket wants the cover of this track
     var onRing: ((Bool) -> Void)?
     var onMap: ((String) -> Void)?
-    private var ringParts = Parts(Channel.ring), mapParts = Parts(Channel.mapAsk)
+    var onWeb: ((String) -> Void)?
+    var onUpdate: ((String) -> Void)?
+    private var ringParts = Parts(Channel.ring), mapParts = Parts(Channel.mapAsk), webParts = Parts(Channel.webAsk), updateParts = Parts(Channel.updateTell)
     private var dotParts = DotParts()
     private var coverParts = Parts(Channel.coverWanted)
 
@@ -55,7 +57,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         request &+= 1
         let id = request
         waiting[id] = done
-        write(type, payload, id, fast: [.cover, .mapTile, .mapRoute].contains(type))
+        write(type, payload, id, fast: [.cover, .mapTile, .mapRoute, .webPage, .updateData].contains(type))
         // One resend with the same number: Pocket answers it without running it twice.
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             if self?.waiting[id] != nil { self?.write(type, payload, id) }
@@ -120,6 +122,10 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             if let m = ringParts.add(data) { onRing?(m.text == "1") }
         } else if data.count >= 6, data[data.startIndex + 1] == Channel.mapAsk {
             if let m = mapParts.add(data) { onMap?(m.text) }
+        } else if data.count >= 6, data[data.startIndex + 1] == Channel.webAsk {
+            if let m = webParts.add(data) { onWeb?(m.text) }
+        } else if data.count >= 6, data[data.startIndex + 1] == Channel.updateTell {
+            if let m = updateParts.add(data) { onUpdate?(m.text) }
         } else if data.count >= 6, data[data.startIndex + 1] == Channel.ask {
             if let what = Message(rawValue: data[data.startIndex + 5]) { onAsk?(what) }
         } else if data.count >= 6, data[data.startIndex + 1] == Channel.result {

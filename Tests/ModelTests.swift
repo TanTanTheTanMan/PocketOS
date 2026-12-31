@@ -200,6 +200,48 @@ final class ModelTests: XCTestCase {
     func testRingerSound() throws {
         XCTAssertEqual(try AVAudioPlayer(data: Ringer.beeps()).duration, 1, accuracy: 0.01)
     }
+    func testWebPageBecomesText() throws {
+        let base = URL(string: "https://example.com/a/")!
+        let w = WebText("""
+        <html><head><title>Sample &amp; Co</title><style>p{}</style><script>if (a<b) "</p>"</script></head><body><nav><a href="/menu">Menu</a></nav>
+        <!-- <p>hidden</p> --><h1>Big   news</h1><p>The <b>pier</b> <a href='pier?x=1&amp;y=2#top'>opens</a> soon, caf\u{e9} too &#8212; 5 < 6.</p>
+        <ul><li>One</li><li><a href="javascript:x()">Two</a></li></ul><a href="http://example.org/z"><div>Card</div><div>More</div></a><p>Again <a href="pier?x=1&y=2">this</a></p></body></html>
+        """ + String(repeating: "<p>Long enough to be a real page of text.</p>", count: 8), at: base)
+        XCTAssertEqual(w.title, "Sample & Co")
+        XCTAssertTrue(w.text.hasPrefix("\u{1}Big news\nThe pier opens [1] soon, cafe too - 5 < 6.\n- One\n- Two\nCard [2]\nMore\nAgain this [1]\nLong"), w.text)
+        XCTAssertEqual(w.links.map(\.address), ["https://example.com/a/pier?x=1&y=2", "https://example.org/z"])
+        XCTAssertFalse(w.text.contains("Menu"))
+        XCTAssertTrue(WebText("<nav><a href='/m'>Menu</a></nav>", at: base).text.contains("Menu [1]"), "a page that is only a menu")
+        let m = String(decoding: w.message(base), as: UTF8.self)
+        XCTAssertTrue(m.hasPrefix("Sample & Co\nhttps://example.com/a/\n\u{1}Big news") && m.hasSuffix("\u{2}opens\thttps://example.com/a/pier?x=1&y=2\nCard\thttps://example.org/z"))
+        for junk in ["<", "<a", "<a href=", "&#xFFFFFFFF;", "<script>", "<!--", "</", "<p title=\"", "&"] { _ = WebText(junk, at: base) }
+    }
+    func testBrowserAddresses() {
+        XCTAssertEqual(Browser.address("example.com/x")?.absoluteString, "https://example.com/x")
+        XCTAssertEqual(Browser.address("http://example.com")?.absoluteString, "https://example.com")
+        XCTAssertEqual(Browser.address("what is 3.5 miles")?.host, "html.duckduckgo.com")
+        XCTAssertEqual(Browser.address("lighthouse")?.query, "q=lighthouse")
+        XCTAssertEqual(WebText.link("//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa&rut=1", URL(string: "https://html.duckduckgo.com/html/")!), "https://example.com/a")
+        XCTAssertNil(WebText.link("file:///etc/passwd", URL(string: "https://example.com")!))
+    }
+    func testMacroKeysMessage() {
+        let k = MacroKey(title: "Mute all \u{1F507} and more text", modifiers: 3, key: 7, icon: "Build")
+        XCTAssertEqual(k.shortcut, "Ctrl + Shift + D")
+        XCTAssertEqual(MacroKey.message([k]), "Mute all and m\t3\t7\tBuild")
+        XCTAssertFalse(MacroKey(title: "\u{1F507}").usable)
+        XCTAssertEqual(MacroKey.keys.first { $0.name == "F13" }?.code, 104)
+        XCTAssertEqual(MacroKey.keys.first { $0.name == "F1" }?.code, 58)
+        XCTAssertLessThan(MacroKey.message(Array(repeating: k, count: 20)).utf8.count, Channel.maxText)
+    }
+    func testUpdateFile() throws {
+        let image = Data((0..<2500).map { UInt8($0 & 255) }), manifest = Data(#"{"firmware_version":"3.1","image_size":2500}"#.utf8)
+        let head = Data("PUPD1\0\0\0".utf8) + withUnsafeBytes(of: UInt32(manifest.count).littleEndian) { Data($0) }
+        let f = try XCTUnwrap(UpdateFile(head + manifest + image))
+        XCTAssertEqual(f.version, "3.1")
+        XCTAssertEqual(f.part(at: 1980), Data([0xBC, 7, 0, 0]) + image.suffix(520))
+        XCTAssertNil(UpdateFile(head + manifest + image.dropLast()))
+        XCTAssertNil(UpdateFile(Data("something else entirely".utf8)))
+    }
     func testUnbuiltFeaturesSayNo() {
         var s = DeviceState()
         s.live = true

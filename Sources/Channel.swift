@@ -4,6 +4,7 @@ import Foundation
 enum Message: UInt8 {
     case hello = 1, note = 2, open = 3, key = 4, light = 5, text = 6, url = 7, weather = 8, agenda = 9, dotState = 10, dotReply = 11, cover = 12
     case mapTile = 13, mapRoute = 14, mapPosition = 15, mapPlaces = 16
+    case macroKeys = 17, webPage = 18, updateOffer = 19, updateData = 20
 }
 
 enum Reply: UInt8, Error {
@@ -11,7 +12,7 @@ enum Reply: UInt8, Error {
 }
 
 enum Channel {
-    static let version: UInt8 = 1, status: UInt8 = 0x81, result: UInt8 = 0x82, ask: UInt8 = 0x83, dot: UInt8 = 0x84, coverWanted: UInt8 = 0x85, ring: UInt8 = 0x86, mapAsk: UInt8 = 0x87
+    static let version: UInt8 = 1, status: UInt8 = 0x81, result: UInt8 = 0x82, ask: UInt8 = 0x83, dot: UInt8 = 0x84, coverWanted: UInt8 = 0x85, ring: UInt8 = 0x86, mapAsk: UInt8 = 0x87, webAsk: UInt8 = 0x88, updateTell: UInt8 = 0x89
     static let maxText = 1000, maxFrame = 180
 
     static func frames(_ type: Message, request: UInt8, payload: Data, limit: Int) -> [Data] {

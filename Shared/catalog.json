@@ -390,6 +390,14 @@
    "note": "Chat with your dot from Pocket."
   },
   {
+   "id": "keys",
+   "title": "Macro keys",
+   "icon": "keyboard",
+   "status": "firmware",
+   "confirm": "iphone",
+   "note": "Makes your own keys for Pocket's macro pad."
+  },
+  {
    "id": "draft",
    "title": "Draft message",
    "icon": "message",
@@ -630,12 +638,12 @@
      "rows": [
       {
        "t": "button",
-       "label": "Review update",
+       "label": "Update Pocket",
        "action": "reviewUpdate",
        "needs": "link"
       }
      ],
-     "footer": "Updates install from your computer over USB."
+     "footer": "Pocket checks the signature and asks before it installs anything."
     }
    ]
   },
