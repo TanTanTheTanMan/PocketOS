@@ -4,7 +4,7 @@ import WebKit
 /// The real page for Pocket's screen: pictures, colors and layout. A web view nobody sees loads it, and WebKit writes
 /// it out as one long PDF, which is then cut into screens. A PDF because iOS gives no pictures of a web view while the
 /// app is in the background. Cookies live in memory only, and everything goes when Pocket locks.
-@MainActor final class PageView: NSObject, WKNavigationDelegate {
+@MainActor final class WebPicture: NSObject, WKNavigationDelegate {
     nonisolated static let width = 540, height = 812, step = 772  // must match core/reader/web.hpp
     private static let pageWidth = 360.0, mostScreens = 40
 

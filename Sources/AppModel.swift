@@ -46,7 +46,7 @@ final class AppModel: ObservableObject {
     @Published var updateSheet = false
     let updater = MainActor.assumeIsolated { Updater() }
     private let browser = Browser()
-    private let pageView = MainActor.assumeIsolated { PageView() }
+    private let pageView = MainActor.assumeIsolated { WebPicture() }
     private var webJob: Task<Void, Never>?
     private var coverID: UInt8?
     private let ringer = Ringer()

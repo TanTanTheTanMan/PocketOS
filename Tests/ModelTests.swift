@@ -224,14 +224,14 @@ final class ModelTests: XCTestCase {
         <div style="height:2000px"></div><input value=x style="display:block;height:40px"></body></html>
         """
     private func save(_ gray: [UInt8]?, _ name: String) throws {
-        let c = try XCTUnwrap(CGContext(data: nil, width: PageView.width, height: PageView.height, bitsPerComponent: 8, bytesPerRow: PageView.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+        let c = try XCTUnwrap(CGContext(data: nil, width: WebPicture.width, height: WebPicture.height, bitsPerComponent: 8, bytesPerRow: WebPicture.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
         // What Pocket shows: unpack the nibbles again.
-        let shown = PageView.nibbles(try XCTUnwrap(gray)).flatMap { [($0 >> 4) * 17, ($0 & 15) * 17] }
+        let shown = WebPicture.nibbles(try XCTUnwrap(gray)).flatMap { [($0 >> 4) * 17, ($0 & 15) * 17] }
         try XCTUnwrap(c.data).copyMemory(from: shown, byteCount: shown.count)
         try UIImage(cgImage: XCTUnwrap(c.makeImage())).jpegData(compressionQuality: 0.9)?.write(to: URL(fileURLWithPath: "/tmp/page-\(name).jpg"))
     }
     @MainActor func testPageIsDrawnAndTapped() async throws {
-        let p = PageView(), w = PageView.width
+        let p = WebPicture(), w = WebPicture.width
         let opened = await p.show { $0.loadHTMLString(Self.sample, baseURL: URL(string: "https://example.com/")) }
         XCTAssertTrue(opened)
         XCTAssertEqual(p.title, "Sample Harbor")
@@ -244,7 +244,7 @@ final class ModelTests: XCTestCase {
         let message = try XCTUnwrap(p.screen(1))
         let head = Data("\u{3}Sample Harbor\nhttps://example.com/\n1 5\n".utf8)
         XCTAssertTrue(message.starts(with: head))
-        XCTAssertEqual(message.count, head.count + w * PageView.height / 2)
+        XCTAssertEqual(message.count, head.count + w * WebPicture.height / 2)
         let blank = await p.tap(x: 500, y: 700), field = await p.tap(x: 30, y: 3340)
         XCTAssertEqual(blank, Data("!".utf8))
         XCTAssertEqual(field?.first, 33)
@@ -263,12 +263,12 @@ final class ModelTests: XCTestCase {
         let time = app.beginBackgroundTask()
         defer { app.endBackgroundTask(time) }
         try await Task.sleep(nanoseconds: 3_000_000_000)
-        let p = PageView(), start = Date()
+        let p = WebPicture(), start = Date()
         let opened = await p.show { $0.loadHTMLString(Self.sample, baseURL: URL(string: "https://example.com/")) }
         print("BACKGROUND drawn: \(opened), \(Date().timeIntervalSince(start)) s")
         XCTAssertTrue(opened)
         try save(p.pixels(0), "background")
-        let real = PageView(), again = Date()
+        let real = WebPicture(), again = Date()
         guard await real.open(try XCTUnwrap(URL(string: "https://en.wikipedia.org/wiki/Lighthouse"))) else { throw XCTSkip("no internet") }
         print("BACKGROUND real page: \(real.screens) screens, \(Date().timeIntervalSince(again)) s, \(StreetTile.pack(real.screen(0) ?? Data())?.count ?? 0) bytes")
         try save(real.pixels(0), "real")
