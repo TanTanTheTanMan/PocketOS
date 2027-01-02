@@ -221,7 +221,8 @@ final class ModelTests: XCTestCase {
         <div style="background:#000;height:100px"></div><p style="margin:0;height:60px"><a href="http://example.com/pier#x">The new pier</a></p>
         <div style="position:fixed;bottom:0;height:300px;width:100%;background:#000">We value your privacy</div>
         <button style="display:block;margin:0;height:50px;width:200px" onclick="document.body.style.background='#000'">Dark</button>
-        <div style="height:2000px"></div><input value=x style="display:block;height:40px"></body></html>
+        <div style="height:2000px"></div><input value=x style="display:block;height:40px">
+        <div style="position:absolute;left:300px;top:200px;width:40px;height:40px;background:#000;-webkit-mask-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect width='20' height='40'/%3E%3C/svg%3E&quot;)"></div></body></html>
         """
     private func save(_ gray: [UInt8]?, _ name: String) throws {
         let c = try XCTUnwrap(CGContext(data: nil, width: WebPicture.width, height: WebPicture.height, bitsPerComponent: 8, bytesPerRow: WebPicture.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
@@ -241,6 +242,8 @@ final class ModelTests: XCTestCase {
         try save(gray, "sample")
         XCTAssertLessThan(gray[75 * w + 270], 20, "the black band is at the top")
         XCTAssertGreaterThan(gray[700 * w + 500], 235, "the banner over the page is gone")
+        XCTAssertLessThan(gray[330 * w + 465], 20, "the icon is there")
+        XCTAssertGreaterThan(gray[330 * w + 495], 235, "but not as a solid square")
         let message = try XCTUnwrap(p.screen(1))
         let head = Data("\u{3}Sample Harbor\nhttps://example.com/\n1 5\n".utf8)
         XCTAssertTrue(message.starts(with: head))

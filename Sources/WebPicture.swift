@@ -66,6 +66,16 @@ import WebKit
             }
             for (const e of [document.documentElement, document.body]) if (e) { e.style.setProperty('overflow', 'visible', 'important'); e.style.setProperty('height', 'auto', 'important') }
         }
+        for (const e of document.querySelectorAll('body *')) {  // a PDF leaves out masks, which would make icons solid squares
+            const s = getComputedStyle(e), mask = s.webkitMaskImage;
+            if (!mask || mask == 'none') continue;
+            if (mask.includes('url(')) {
+                e.style.setProperty('background', 'none', 'important');
+                e.style.setProperty('background-image', mask, 'important');
+                for (const k of ['size', 'position', 'repeat']) e.style.setProperty('background-' + k, s.getPropertyValue('-webkit-mask-' + k), 'important');
+            }
+            e.style.setProperty('-webkit-mask-image', 'none', 'important');
+        }
         const pictures = [...document.images];
         for (const i of pictures) {  // most pages only load what is in view
             i.loading = 'eager';
@@ -147,8 +157,8 @@ import WebKit
         return drawn ? gray : nil
     }
 
-    /// 16 grays, two pixels a byte. Blocks with a light background are text, which needs only a few of them: that is
-    /// a quarter less to send. Pictures keep them all.
+    /// 16 grays, two pixels a byte. Blocks that are mostly light with few middle grays are text, which needs only some
+    /// levels: that is a quarter less to send. Pictures keep them all.
     nonisolated static func nibbles(_ gray: [UInt8]) -> Data {
         let few: [UInt8] = [0, 0, 0, 5, 5, 5, 5, 5, 10, 10, 10, 10, 10, 14, 14, 15], block = 20
         var level = gray.map { UInt8((Int($0) * 15 + 127) / 255) }
@@ -158,7 +168,8 @@ import WebKit
                 var count = [Int](repeating: 0, count: 16)
                 for y in rows { for x in bx..<(bx + block) { count[Int(level[y * width + x])] += 1 } }
                 let all = rows.count * block
-                guard max(count[13], count[14], count[15]) * 20 >= all * 7 || count[0] * 10 >= all * 9 else { continue }
+                let text = max(count[13], count[14], count[15]) * 20 >= all * 7 && count[1...12].reduce(0, +) * 4 < all
+                guard text || count[0] * 10 >= all * 9 else { continue }
                 for y in rows { for x in bx..<(bx + block) { level[y * width + x] = few[Int(level[y * width + x])] } }
             }
         }
