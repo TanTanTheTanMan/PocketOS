@@ -33,6 +33,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private var request = UInt8.random(in: 0...255)
     private var waiting: [UInt8: (Reply) -> Void] = [:]
     private var emptyReads = 0
+    private var queue: [(frame: Data, quick: Bool)] = []
 
     override init() {
         super.init()
@@ -60,22 +61,33 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         write(type, payload, id, fast: [.cover, .mapTile, .mapRoute, .webPage, .updateData].contains(type))
         // One resend with the same number: Pocket answers it without running it twice.
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
-            if self?.waiting[id] != nil { self?.write(type, payload, id) }
+            if self?.waiting[id] != nil { self?.write(type, payload, id, careful: true) }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
             self?.waiting.removeValue(forKey: id)?(.noAnswer)
         }
     }
     /// Fast writes do not wait for a receipt per frame. Pocket still answers the whole message, and the resend is a careful one.
-    private func write(_ type: Message, _ payload: Data, _ id: UInt8, fast: Bool = false) {
+    private func write(_ type: Message, _ payload: Data, _ id: UInt8, fast: Bool = false, careful: Bool = false) {
         guard let p = peripheral, let rx else { return }
         let quick = fast && rx.properties.contains(.writeWithoutResponse)
-        for f in Channel.frames(type, request: id, payload: payload, limit: p.maximumWriteValueLength(for: .withoutResponse)) {
-            p.writeValue(f, for: rx, type: quick ? .withoutResponse : .withResponse)
+        queue += Channel.frames(type, request: id, payload: payload, limit: p.maximumWriteValueLength(for: .withoutResponse)).map { ($0, quick) }
+        drain(careful: careful)
+    }
+    /// In order, and no faster than iOS takes them: it drops fast writes it has no room for.
+    private func drain(careful: Bool = false) {
+        guard let p = peripheral, let rx else { queue = []; return }
+        while let next = queue.first {
+            let quick = next.quick && !careful
+            if quick, !p.canSendWriteWithoutResponse { return }
+            queue.removeFirst()
+            p.writeValue(next.frame, for: rx, type: quick ? .withoutResponse : .withResponse)
         }
     }
+    func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) { drain() }
 
     private func closeChannel() {
+        queue = []
         rx = nil
         tx = nil
         status = nil
@@ -112,7 +124,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             if conn != .connected {
                 conn = .connected
                 p.setNotifyValue(true, for: c)
-                send(.hello) { _ in }
+                send(.hello, Data("pages".utf8)) { _ in }  // this app can draw web pages
             }
         } else if data.count >= 6, data[data.startIndex + 1] == Channel.dot {
             if let m = dotParts.add(data) { onDot?(m) }

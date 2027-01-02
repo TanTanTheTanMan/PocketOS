@@ -216,6 +216,64 @@ final class ModelTests: XCTestCase {
         XCTAssertTrue(m.hasPrefix("Sample & Co\nhttps://example.com/a/\n\u{1}Big news") && m.hasSuffix("\u{2}opens\thttps://example.com/a/pier?x=1&y=2\nCard\thttps://example.org/z"))
         for junk in ["<", "<a", "<a href=", "&#xFFFFFFFF;", "<script>", "<!--", "</", "<p title=\"", "&"] { _ = WebText(junk, at: base) }
     }
+    private static let sample = """
+        <html><head><meta name=viewport content="width=device-width"><title>Sample Harbor</title><style>body{margin:0;font:16px sans-serif}</style></head><body>
+        <div style="background:#000;height:100px"></div><p style="margin:0;height:60px"><a href="http://example.com/pier#x">The new pier</a></p>
+        <div style="position:fixed;bottom:0;height:300px;width:100%;background:#000">We value your privacy</div>
+        <button style="display:block;margin:0;height:50px;width:200px" onclick="document.body.style.background='#000'">Dark</button>
+        <div style="height:2000px"></div><input value=x style="display:block;height:40px"></body></html>
+        """
+    private func save(_ gray: [UInt8]?, _ name: String) throws {
+        let c = try XCTUnwrap(CGContext(data: nil, width: PageView.width, height: PageView.height, bitsPerComponent: 8, bytesPerRow: PageView.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+        // What Pocket shows: unpack the nibbles again.
+        let shown = PageView.nibbles(try XCTUnwrap(gray)).flatMap { [($0 >> 4) * 17, ($0 & 15) * 17] }
+        try XCTUnwrap(c.data).copyMemory(from: shown, byteCount: shown.count)
+        try UIImage(cgImage: XCTUnwrap(c.makeImage())).jpegData(compressionQuality: 0.9)?.write(to: URL(fileURLWithPath: "/tmp/page-\(name).jpg"))
+    }
+    @MainActor func testPageIsDrawnAndTapped() async throws {
+        let p = PageView(), w = PageView.width
+        let opened = await p.show { $0.loadHTMLString(Self.sample, baseURL: URL(string: "https://example.com/")) }
+        XCTAssertTrue(opened)
+        XCTAssertEqual(p.title, "Sample Harbor")
+        XCTAssertEqual(p.address, "https://example.com/")
+        XCTAssertEqual(p.screens, 5)  // 2250 points are 3375 pixels
+        let gray = try XCTUnwrap(p.pixels(0))
+        try save(gray, "sample")
+        XCTAssertLessThan(gray[75 * w + 270], 20, "the black band is at the top")
+        XCTAssertGreaterThan(gray[700 * w + 500], 235, "the banner over the page is gone")
+        let message = try XCTUnwrap(p.screen(1))
+        let head = Data("\u{3}Sample Harbor\nhttps://example.com/\n1 5\n".utf8)
+        XCTAssertTrue(message.starts(with: head))
+        XCTAssertEqual(message.count, head.count + w * PageView.height / 2)
+        let blank = await p.tap(x: 500, y: 700), field = await p.tap(x: 30, y: 3340)
+        XCTAssertEqual(blank, Data("!".utf8))
+        XCTAssertEqual(field?.first, 33)
+        let pressed = await p.tap(x: 100, y: 270)  // its script paints the page black
+        XCTAssertNotNil(pressed)
+        XCTAssertLessThan(try XCTUnwrap(p.pixels(0))[700 * w + 500], 20)
+        p.forget()
+        XCTAssertNil(p.screen(0))
+    }
+    /// Pocket asks while the iPhone is in a pocket, so the page has to be drawn with the app in the background.
+    @MainActor func testZPageInBackground() async throws {
+        let app = UIApplication.shared
+        UIControl().sendAction(#selector(URLSessionTask.suspend), to: app, for: nil)
+        for _ in 0..<50 where app.applicationState != .background { try await Task.sleep(nanoseconds: 100_000_000) }
+        guard app.applicationState == .background else { throw XCTSkip("the app did not leave the front") }
+        let time = app.beginBackgroundTask()
+        defer { app.endBackgroundTask(time) }
+        try await Task.sleep(nanoseconds: 3_000_000_000)
+        let p = PageView(), start = Date()
+        let opened = await p.show { $0.loadHTMLString(Self.sample, baseURL: URL(string: "https://example.com/")) }
+        print("BACKGROUND drawn: \(opened), \(Date().timeIntervalSince(start)) s")
+        XCTAssertTrue(opened)
+        try save(p.pixels(0), "background")
+        let real = PageView(), again = Date()
+        guard await real.open(try XCTUnwrap(URL(string: "https://en.wikipedia.org/wiki/Lighthouse"))) else { throw XCTSkip("no internet") }
+        print("BACKGROUND real page: \(real.screens) screens, \(Date().timeIntervalSince(again)) s, \(StreetTile.pack(real.screen(0) ?? Data())?.count ?? 0) bytes")
+        try save(real.pixels(0), "real")
+        try save(real.pixels(1), "real2")
+    }
     func testBrowserAddresses() {
         XCTAssertEqual(Browser.address("example.com/x")?.absoluteString, "https://example.com/x")
         XCTAssertEqual(Browser.address("http://example.com")?.absoluteString, "https://example.com")

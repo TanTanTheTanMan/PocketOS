@@ -16,6 +16,7 @@ jobs:
             tail -60 test.log
             grep 'error:' test.log | sort -u | awk 'NR<10 {print "::error::" $0}'
             exit 1; }
+          grep -h 'BACKGROUND' test.log | sort -u | awk '{print "::notice::" $0}'
       - run: >-
           xcodebuild -project PocketLink.xcodeproj -target PocketLink -configuration Release
           -sdk iphoneos CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/out" build
@@ -30,7 +31,7 @@ jobs:
           xcrun simctl bootstatus "$SIM" -b
           xcrun simctl install "$SIM" dd/Build/Products/Debug-iphonesimulator/PocketLink.app
           xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100
-          mkdir shots
+          mkdir shots && cp /tmp/page-*.jpg shots/ || true
           shot() { name=$1; shift
             xcrun simctl launch --terminate-running-process "$SIM" local.pocketos.PocketLink -demo YES "$@"
             sleep 6; xcrun simctl io "$SIM" screenshot --type=jpeg "shots/$name.jpg"; }

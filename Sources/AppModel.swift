@@ -46,6 +46,7 @@ final class AppModel: ObservableObject {
     @Published var updateSheet = false
     let updater = MainActor.assumeIsolated { Updater() }
     private let browser = Browser()
+    private let pageView = MainActor.assumeIsolated { PageView() }
     private var webJob: Task<Void, Never>?
     private var coverID: UInt8?
     private let ringer = Ringer()
@@ -235,8 +236,40 @@ final class AppModel: ObservableObject {
         let time = UIApplication.shared.beginBackgroundTask()
         webJob = Task { @MainActor in
             defer { UIApplication.shared.endBackgroundTask(time) }
-            guard let page = await browser.page(String(parts[1])), !Task.isCancelled else { return }
-            for piece in Maps.pieces(page, id: id) { guard !Task.isCancelled, await reply(.webPage, piece) == .ok else { return } }
+            let want = String(parts[1])
+            guard let page = await (want.first == "\u{1}" ? view(want.dropFirst()) : browser.page(want)), !Task.isCancelled else { return }
+            let pieces = Maps.pieces(page, id: id)
+            var next = 0, together = 3, misses = 0  // Pocket holds about three pieces at a time
+            while next < pieces.count, misses < 4, !Task.isCancelled {
+                let sent = pieces[next..<min(next + together, pieces.count)].map { piece in Task { @MainActor in await reply(.webPage, piece) } }
+                var good = true
+                for s in sent { if await s.value != .ok { good = false } else if good { next += 1 } }
+                if !good { misses += 1; together = 1 }
+            }
+        }
+    }
+
+    /// Pocket's picture browser. O opens, S wants a screen of that page, T taps on it, X forgets it.
+    /// When a page can't be drawn, its text goes instead.
+    @MainActor private func view(_ want: Substring) async -> Data? {
+        let rest = String(want.dropFirst())
+        func draw(_ address: String) async -> Bool {
+            guard let url = Browser.address(address) else { return false }
+            return await pageView.open(url)
+        }
+        switch want.first {
+        case "O":
+            return await draw(rest) ? StreetTile.pack(pageView.screen(0) ?? Data()) : await browser.page(rest)
+        case "S", "T":
+            let taps = want.first == "T", parts = rest.split(separator: " ", maxSplits: taps ? 2 : 1).map(String.init)
+            guard parts.count == (taps ? 3 : 2), let a = Int(parts[0]), let address = parts.last else { return nil }
+            if pageView.address != address, await !draw(address) { return await browser.page(address) }  // iOS may have ended the app in between
+            guard taps else { return pageView.screen(a).flatMap(StreetTile.pack) }
+            guard let y = Int(parts[1]) else { return nil }
+            return StreetTile.pack(await pageView.tap(x: a, y: y) ?? Data("!That didn't open.".utf8))
+        default:
+            pageView.forget()
+            return nil
         }
     }
 
